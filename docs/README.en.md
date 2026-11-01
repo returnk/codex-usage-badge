@@ -19,22 +19,13 @@ The app interface is currently in Chinese. Choose from **Binglan / Warm Fog / Sy
 
 Requires WebView2 Runtime, the signed-in Codex Windows desktop app, and a working Codex CLI. The installer can download WebView2 if needed. No .NET runtime required. The app is unsigned; Windows may show a security warning. Download only from this repository.
 
-## Keep your quota beside your work
+## More than a percentage
 
-A small badge stays alongside Codex. Hover to expand the details: separate progress bars show your 5-hour and weekly limits, with reset times below each one.
-
-<p align="center">
-  <img src="images/v0.3.6/hero.png" width="1100" alt="Binglan usage scene: a small badge beside a simulated Codex workspace and expanded quota details">
-  <br><sub>Visuals rendered from the v0.3.6 frontend, using demo data and a simulated workspace background.</sub>
-</p>
-
-### Hover to expand, move away to collapse
-
-In Binglan, ripples respond to pointer movement and fade when the pointer rests. Progress tube outlines stay steady while highlights move gently inside.
+Separate progress bars distinguish short-term and weekly limits. When expiry details are available, **查看** (View) opens your reset-credit list. Always-on-top mode keeps the capsule visible when Codex is minimized.
 
 <p align="center">
-  <img src="images/v0.3.6/interaction.gif" width="900" alt="Interaction demo: hover to expand quota details, move across the glass to create ripples, then move away to collapse">
-  <br><sub>Hover → glass interaction → collapse · Looping demo</sub>
+  <img src="images/v0.3.6/details.png" width="1100" alt="Feature details: separate 5-hour and weekly progress bars, reset-credit expiry details, and the always-on-top capsule">
+  <br><sub>Rendered from the v0.3.6 frontend using demo data.</sub>
 </p>
 
 ### Three themes for your desktop
@@ -45,12 +36,13 @@ The default **Binglan** theme combines soft-white glass with interactive ripples
   <img src="images/v0.3.6/themes.png" width="1100" alt="Theme comparison: Binglan, Warm Fog, and System in both light and dark appearance">
 </p>
 
-### More than a percentage
+### Hover to expand, move away to collapse
 
-Separate progress bars distinguish short-term and weekly limits. When expiry details are available, **查看** (View) opens your reset-credit list. Always-on-top mode keeps the capsule visible when Codex is minimized.
+In Binglan, ripples respond to pointer movement and fade when the pointer rests. Progress tube outlines stay steady while highlights move gently inside.
 
 <p align="center">
-  <img src="images/v0.3.6/details.png" width="1100" alt="Feature details: separate 5-hour and weekly progress bars, reset-credit expiry details, and the always-on-top capsule">
+  <img src="images/v0.3.6/interaction.gif" width="900" alt="Interaction demo: hover to expand quota details, move across the glass to create ripples, then move away to collapse">
+  <br><sub>Hover → glass interaction → collapse · Looping demo · Simulated workspace background</sub>
 </p>
 
 ## Get started
