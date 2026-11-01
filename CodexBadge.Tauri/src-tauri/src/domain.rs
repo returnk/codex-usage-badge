@@ -6,6 +6,9 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Theme {
+    #[serde(alias = "glass", alias = "transparent")]
+    Liquid,
+    Frost,
     #[serde(
         alias = "codex-blue",
         alias = "frost-light",
@@ -15,8 +18,6 @@ pub enum Theme {
         alias = "dark"
     )]
     System,
-    #[serde(alias = "transparent")]
-    Glass,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -118,7 +119,7 @@ pub fn global_frame(
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            theme: Theme::Glass,
+            theme: Theme::Liquid,
             offset_x: 0.0,
             offset_y: 0.0,
             start_with_windows: false,
@@ -307,7 +308,7 @@ pub fn progress_band(remaining: f64) -> &'static str {
 }
 
 pub fn cycle_theme(current: Theme, wheel_delta: i32) -> Theme {
-    let themes = [Theme::Glass, Theme::System];
+    let themes = [Theme::Liquid, Theme::Frost, Theme::System];
     if wheel_delta == 0 {
         return current;
     }
@@ -315,7 +316,7 @@ pub fn cycle_theme(current: Theme, wheel_delta: i32) -> Theme {
         .iter()
         .position(|theme| *theme == current)
         .unwrap_or(0) as i32;
-    themes[(index + wheel_delta.signum()).rem_euclid(2) as usize]
+    themes[(index + wheel_delta.signum()).rem_euclid(themes.len() as i32) as usize]
 }
 
 pub fn accept_theme_wheel(previous: Option<Instant>, now: Instant) -> bool {
@@ -1326,15 +1327,37 @@ mod tests {
     }
 
     #[test]
-    fn themes_cycle_glass_system_and_legacy_preferences_load() {
+    fn themes_cycle_liquid_frost_system_in_both_directions() {
+        let liquid: Theme = serde_json::from_str("\"glass\"").unwrap();
         assert_eq!(
-            serde_json::to_value(cycle_theme(Theme::Glass, 120)).unwrap(),
-            serde_json::json!("system")
+            serde_json::to_value(cycle_theme(liquid, 120)).unwrap(),
+            json!("frost")
         );
+        for (name, forward, backward) in [
+            ("liquid", "frost", "system"),
+            ("frost", "system", "liquid"),
+            ("system", "liquid", "frost"),
+        ] {
+            let current: Theme = serde_json::from_value(json!(name)).unwrap();
+            for delta in [1, 120, i32::MAX] {
+                assert_eq!(
+                    serde_json::to_value(cycle_theme(current, delta)).unwrap(),
+                    json!(forward)
+                );
+            }
+            for delta in [-1, -120, i32::MIN] {
+                assert_eq!(
+                    serde_json::to_value(cycle_theme(current, delta)).unwrap(),
+                    json!(backward)
+                );
+            }
+            assert_eq!(cycle_theme(current, 0), current);
+        }
+    }
+
+    #[test]
+    fn legacy_theme_preferences_load_without_resetting_other_settings() {
         let system: Theme = serde_json::from_str("\"system\"").unwrap();
-        assert_eq!(cycle_theme(system, 120), Theme::Glass);
-        assert_eq!(cycle_theme(Theme::Glass, -120), system);
-        assert_eq!(cycle_theme(system, -120), Theme::Glass);
         assert_eq!(capsule_text(Some(83.0)), "83%");
         for (old, current) in [
             ("codex-blue", system),
@@ -1344,7 +1367,8 @@ mod tests {
             ("light", system),
             ("dark", system),
             ("system", system),
-            ("transparent", Theme::Glass),
+            ("glass", Theme::Liquid),
+            ("transparent", Theme::Liquid),
         ] {
             let value = format!(
                 "{{\"theme\":\"{old}\",\"offsetX\":1.0,\"offsetY\":2.0,\"startWithWindows\":true}}"
@@ -1358,7 +1382,7 @@ mod tests {
     #[test]
     fn double_click_only_resets_position() {
         let mut settings = Settings {
-            theme: Theme::Glass,
+            theme: Theme::Liquid,
             offset_x: 22.0,
             offset_y: -10.0,
             start_with_windows: true,
@@ -1368,7 +1392,7 @@ mod tests {
         };
         reset_position(&mut settings);
         assert_eq!((settings.offset_x, settings.offset_y), (0.0, 0.0));
-        assert_eq!(settings.theme, Theme::Glass);
+        assert_eq!(settings.theme, Theme::Liquid);
         assert!(settings.start_with_windows);
         assert!(settings.always_on_top);
     }

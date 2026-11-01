@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1788" height="710" viewBox="0 0 1788 710" preserveAspectRatio="none">
+<defs>
+ <linearGradient id="body" x2="0" y2="1"><stop stop-color="#faffff" stop-opacity=".83"/><stop offset=".48" stop-color="#e3ebf0" stop-opacity=".65"/><stop offset="1" stop-color="#edf4f8" stop-opacity=".86"/></linearGradient>
+ <linearGradient id="edge" x2="0" y2="1"><stop stop-color="#9fadb8" stop-opacity=".55"/><stop offset=".2" stop-color="#fff" stop-opacity=".9"/><stop offset=".7" stop-color="#b2c2cf" stop-opacity=".45"/><stop offset="1" stop-color="#f8fdff" stop-opacity=".95"/></linearGradient>
+ <radialGradient id="glow" cx=".4" cy=".28" r=".8"><stop stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+</defs>
+<rect x="15" y="15" width="1758" height="680" rx="340" fill="url(#body)" stroke="url(#edge)" stroke-width="20"/>
+<rect x="41" y="41" width="1706" height="628" rx="314" fill="url(#glow)" stroke="#fff" stroke-opacity=".44" stroke-width="9"/>
+<path d="M180 157 Q259 76 425 76 H1363 Q1531 76 1608 157" fill="none" stroke="#fff" stroke-opacity=".78" stroke-width="64" stroke-linecap="round"/>
+<path d="M219 580 Q312 649 464 649 H1324 Q1476 649 1569 580" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="16" stroke-linecap="round"/>
+</svg>

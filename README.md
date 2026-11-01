@@ -8,7 +8,7 @@
 <p align="center">Windows 上的 Codex 额度胶囊 · Codex usage monitor for Windows</p>
 
 <p align="center">
-  <a href="https://github.com/returnk/codex-usage-badge/releases/tag/v0.3.5"><img src="https://img.shields.io/badge/v0.3.5-release-2879E7" alt="v0.3.5 正式发布"></a>
+  <a href="https://github.com/returnk/codex-usage-badge/releases/tag/v0.3.6"><img src="https://img.shields.io/badge/v0.3.6-release-2879E7" alt="v0.3.6 正式发布"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-1B2738" alt="Windows 10 / 11 x64">
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB" alt="Tauri 2">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34C759" alt="MIT license"></a>
@@ -21,23 +21,23 @@
 把剩余额度留在眼前，把注意力留给工作。**余量**贴合 Codex 侧栏，根据接口返回优先显示 5 小时剩余百分比，只有周窗口时显示本周剩余；悬停展开本周剩余、重置时间和重置机会，不必切换页面。
 
 <p align="center">
-  <img src="docs/images/tauri-preview.svg" width="1100" alt="余量 Tauri 界面示意：毛玻璃、跟随系统浅色、跟随系统深色；显示 5 小时和每周剩余额度、重置时间与重置机会">
+  <img src="docs/images/tauri-v0.3.6-preview.png" width="1100" alt="余量冰澜主题界面：圆形徽章、置顶胶囊、双额度进度条、重置明细、更新和临期用卡窗口">
   <br>
-  <sub>当前界面风格示意 · 示例数据 · 两个主题选项：毛玻璃 / 跟随系统</sub>
+  <sub>冰澜界面预览 · 额度、账号及更新信息均为演示数据 · 三个主题：冰澜 / 暖雾 / 跟随系统</sub>
 </p>
 
 ## 下载
 
-本版新增需账号明确授权的“临期用卡”，改进圆边、悬停提示和授权界面，并修复更新控件避让。[查看版本说明](CodexBadge.Tauri/docs/releases/v0.3.5.md)。
+本版新增默认冰澜玻璃主题与交互水纹，统一全部自绘窗口的主题，并增加独立周额度进度条；同时改善圆角、图标对齐及复杂背景下的可读性。[查看版本说明](CodexBadge.Tauri/docs/releases/v0.3.6.md)。
 
-**v0.3.5** · Windows 10 / 11 x64 · 正式发布版本
+**v0.3.6** · Windows 10 / 11 x64 · 正式发布版本
 
 | 安装版 · 推荐 | 便携版 |
 | --- | --- |
-| [下载安装器](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.5/Codex.Badge_0.3.5_x64-setup.exe) | [下载 ZIP](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.5/CodexBadge-v0.3.5-windows-x64-portable.zip) |
+| [下载安装器](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.6/Codex.Badge_0.3.6_x64-setup.exe) | [下载 ZIP](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.6/CodexBadge-v0.3.6-windows-x64-portable.zip) |
 | 按提示安装后运行 | 解压后运行 `codex-badge-tauri.exe` |
 
-[更新说明](https://github.com/returnk/codex-usage-badge/releases/tag/v0.3.5) · [SHA-256 校验](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.5/SHA256SUMS.txt)
+[更新说明](https://github.com/returnk/codex-usage-badge/releases/tag/v0.3.6) · [SHA-256 校验](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.6/SHA256SUMS.txt)
 
 无需 .NET。需要 **WebView2 Runtime**、已登录的 Codex Windows 桌面客户端和可用的 Codex CLI；安装器可引导下载 WebView2。程序尚未签名，首次运行可能出现 Windows 安全提示，请确认来自本仓库。
 
@@ -55,7 +55,7 @@
 | --- | --- |
 | 悬停胶囊 | 展开 5 小时、本周剩余和重置时间 |
 | 点击“查看” | 查看重置机会的到期时间（有可用详情时显示） |
-| 滚动鼠标滚轮 | 切换**毛玻璃 / 跟随系统**；系统主题自动适配明暗 |
+| 滚动鼠标滚轮 | 循环切换**冰澜 / 暖雾 / 跟随系统**；系统主题自动适配明暗 |
 | 拖动胶囊 | 调整位置，普通模式和置顶模式分别记忆 |
 | 右键胶囊或托盘 | 置顶模式、设置 ›、退出；设置内包含开机启动、临期用卡和检查更新 |
 | 双击胶囊 | 恢复当前模式的默认位置 |
@@ -70,7 +70,7 @@
 
 **更新或移动便携版？** 先关闭开机启动，再退出正在运行的版本；运行新版本后按需重新开启。开机启动会记住程序所在路径。从 v0.2.x 升级需重新设置主题与位置。
 
-临期用卡默认关闭。明确授权当前账号后，电脑和 CodexBadge 运行期间，会在免费卡到期前 30 分钟内按官方条件自动尝试，无需打开 Codex 窗口。关机、休眠或退出后不执行；不保证兑换成功。自动检查和用户日常测试不等于多机、混合 DPI 或完整安装升级验收。[查看发布说明](CodexBadge.Tauri/docs/releases/v0.3.5.md)
+临期用卡默认关闭。明确授权当前账号后，电脑和 CodexBadge 运行期间，会在免费卡到期前 30 分钟内按官方条件自动尝试，无需打开 Codex 窗口。关机、休眠或退出后不执行；不保证兑换成功。自动检查和用户日常测试不等于多机、混合 DPI 或完整安装升级验收。[查看发布说明](CodexBadge.Tauri/docs/releases/v0.3.6.md)
 
 ## 隐私与反馈
 
@@ -82,9 +82,11 @@
 
 <sub>第三方开源工具，非 OpenAI 官方产品。</sub>
 
-## v0.3.5 更新
+## v0.3.6 更新
 
-新增默认关闭、按账号持续授权的临期用卡；授权界面与现有主题统一，读取账号及保存时提供反馈。修复圆形胶囊的圆边裁切，悬停提示按文字收紧宽度，并改进额度恢复识别和更新控件避让。
+冰澜采用柔白半透明玻璃外壳，徽章和额度详情按鼠标输入产生水纹，静止后衰减停绘。暖雾固定为米色至淡蓝渐变，跟随系统统一适配浅色和深色；菜单、重置明细、更新与授权窗口随主题切换。五小时及周额度各有独立进度条，液态管体保持稳定，内部保留轻微反光。
+
+临期用卡继续默认关闭，需按账号明确授权。既有额度读取、更新控件避让、拖拽定位和更新流程保持不变。
 
 自动用卡成功后，已有额度不会与重置后的额度叠加，重置时间可能改变，成功无法撤销。请勿在多台设备或工具同时为同一账号开启。关闭阻止新请求，但已发送请求不能保证撤销；结果不明确时暂停并保留记录。
 

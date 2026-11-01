@@ -1723,10 +1723,10 @@ fn sync_tray(app: &AppHandle, settings: &Settings) {
 }
 
 fn popup_palette(settings: &Settings) -> usize {
-    if settings.theme == domain::Theme::Glass {
-        0
-    } else {
-        popup::system_palette()
+    match settings.theme {
+        domain::Theme::Liquid => 0,
+        domain::Theme::Frost => 3,
+        domain::Theme::System => popup::system_palette(),
     }
 }
 
@@ -2101,6 +2101,16 @@ fn main() {
 #[cfg(test)]
 mod stability_tests {
     use super::*;
+    #[test]
+    fn popup_palette_follows_binglan_warm_fog_and_system_choices() {
+        let mut settings = Settings::default();
+        settings.theme = domain::Theme::Liquid;
+        assert_eq!(popup_palette(&settings), 0);
+        settings.theme = domain::Theme::Frost;
+        assert_eq!(popup_palette(&settings), 3);
+        settings.theme = domain::Theme::System;
+        assert_eq!(popup_palette(&settings), popup::system_palette());
+    }
     #[test]
     fn reset_background_retains_worker_without_retaining_host_webviews() {
         let (retain, display) = domain::host_policy(

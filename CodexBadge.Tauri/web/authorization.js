@@ -6,7 +6,7 @@ async function render(){
  again=true;if(rendering)return;rendering=true;
  try{do{
   again=false;current=await invoke('get_authorization_state');
-  document.documentElement.dataset.theme=current.theme==='system'?(systemTheme.matches?'dark':'light'):current.theme;
+  document.documentElement.dataset.theme=current.theme==='system'?(systemTheme.matches?'dark':'light'):current.theme==='frost'?'warm':'liquid';
   const busy=!!current.busy,error=current.error;
   el('authorization-title').textContent=error?'未能开启临期用卡':'开启临期用卡';
   const account=(current.label||'').match(/^(.*) \(([^()]*)\)$/);
@@ -39,9 +39,14 @@ async function answer(accepted){
 el('authorization-accept').addEventListener('click',()=>answer(true));
 el('authorization-cancel').addEventListener('click',()=>answer(false));
 el('authorization-close').addEventListener('click',()=>answer(false));
-document.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();return answer(false);}});
+document.addEventListener('keydown',event=>{
+ if(event.key==='Tab')document.documentElement.dataset.keyboardFocus='true';
+ if(event.key==='Escape'){event.preventDefault();return answer(false);}
+});
+document.addEventListener('pointerdown',()=>{document.documentElement.dataset.keyboardFocus='false';});
 document.addEventListener('contextmenu',event=>event.preventDefault());
 window.addEventListener('resize',render);
 function watchScale(){window.matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change',()=>{render();watchScale();},{once:true});}
 watchScale();systemTheme.addEventListener('change',render);
 window.__TAURI__.event.listen('authorization-state',render).then(render);
+window.__TAURI__.event.listen('state-updated',render);

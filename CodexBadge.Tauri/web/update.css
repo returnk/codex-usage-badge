@@ -21,7 +21,7 @@ body.view-update {padding:2px;font-size:12px;}
 #download-status {margin:8px 0 0;font-size:11px;line-height:16px;}
 .update-card footer {display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:14px;min-height:48px;flex-shrink:0;}
 .update-card button {font-family:inherit;cursor:pointer;}
-.update-card button:focus-visible {outline:2px solid var(--link);outline-offset:2px;}
+.update-card button:focus-visible {outline:1px solid var(--focus-ring);outline-offset:1px;}
 .update-link {padding:4px 0;border:0;background:transparent;color:var(--card-muted);font-size:10px;}
 .update-link:hover:not(:disabled) {color:var(--link);text-decoration:underline;}
 .update-link:disabled {opacity:.5;cursor:default;}
@@ -30,3 +30,8 @@ body.view-update {padding:2px;font-size:12px;}
 .update-primary:hover:not(:disabled) {filter:brightness(.96);}
 .update-primary:disabled {opacity:.45;cursor:default;}
 [hidden] {display:none!important;}
+:root[data-theme="liquid"] .update-primary {
+  color:#07466b;
+  background:url("assets/glass/capsule.svg") center / 100% 100% no-repeat;
+  border-radius:999px;
+}

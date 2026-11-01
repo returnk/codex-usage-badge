@@ -2,7 +2,7 @@ const view = new URLSearchParams(location.search).get('view') || 'capsule';
 document.body.className = `view-${view}`;
 const app = document.getElementById('app');
 const invoke = (command, args = {}) => window.__TAURI__.core.invoke(command, args);
-let themeChoice = 'glass';
+let themeChoice = 'liquid';
 let topmost = false;
 let menuRequestId = 0;
 let rendering = false;
@@ -34,6 +34,7 @@ function reportLayout() {
   layoutQueued = true;
   settled(() => {
     layoutQueued = false;
+    window.BadgeGlass?.alignNumber(document.getElementById('percent'));
     const frame = app.querySelector('.capsule-frame').getBoundingClientRect();
     const pill = app.querySelector('.capsule').getBoundingClientRect();
     invoke('report_capsule_layout', { frame:[frame.x,frame.y,frame.width,frame.height],
@@ -69,7 +70,8 @@ function watchPixelRatio() {
 watchPixelRatio();
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
 const applyTheme = () => {
-  document.documentElement.dataset.theme = themeChoice === 'system' ? (systemTheme.matches ? 'dark' : 'light') : themeChoice;
+  document.documentElement.dataset.theme = themeChoice === 'system' ? (systemTheme.matches ? 'dark' : 'light')
+    : themeChoice === 'frost' ? 'warm' : 'liquid';
 };
 systemTheme.addEventListener('change', applyTheme);
 document.addEventListener('contextmenu', event => event.preventDefault());
@@ -99,11 +101,16 @@ if (view === 'capsule') {
   capsule.addEventListener('lostpointercapture', () => invoke('stop_drag'));
 } else if (view === 'detail') {
   app.innerHTML = `<div class="card detail-card">
-    <div class="top"><span><span id="quota-label">5 小时</span> <small id="five-note"></small> <small id="plan-label" hidden></small></span><strong id="five-percent"><span id="five-value">--</span><small id="five-unit" class="detail-unit">%</small></strong></div>
-    <div class="track"><div id="fill" class="fill"></div></div>
-    <div id="five-reset" class="reset muted">暂时无法读取额度</div>
-    <div id="weekly-row" class="row weekly"><span>本周剩余</span><strong id="weekly-percent"><span id="week-value">--</span><small class="detail-unit">%</small></strong></div>
-    <div class="row weekly-reset"><span id="weekly-reset" class="muted">重置时间未知</span><span id="credit-summary"><strong id="credit-count">重置机会未知</strong><span id="credit-suffix" hidden> 次重置机会</span> <button id="credit-button" type="button" hidden>查看</button></span></div>
+    <div id="primary-section" class="quota-section">
+      <div class="top"><span><span id="quota-label">5 小时</span> <small id="five-note"></small> <small id="plan-label" hidden></small></span><strong id="five-percent"><span id="five-value">--</span><small id="five-unit" class="detail-unit">%</small></strong></div>
+      <div id="primary-track" class="track" role="progressbar" aria-label="5 小时剩余额度" aria-valuemin="0" aria-valuemax="100"><div id="fill" class="fill"></div></div>
+      <div id="five-reset" class="reset muted">暂时无法读取额度</div>
+    </div>
+    <div id="weekly-section" class="quota-section">
+      <div id="weekly-row" class="row weekly"><span>本周剩余</span><strong id="weekly-percent"><span id="week-value">--</span><small class="detail-unit">%</small></strong></div>
+      <div id="weekly-track" class="track" role="progressbar" aria-label="本周剩余额度" aria-valuemin="0" aria-valuemax="100"><div id="weekly-fill" class="fill"></div></div>
+      <div class="row weekly-reset"><span id="weekly-reset" class="muted">重置时间未知</span><span id="credit-summary"><strong id="credit-count">重置机会未知</strong><span id="credit-suffix" hidden> 次重置机会</span> <button id="credit-button" type="button" hidden>查看</button></span></div>
+    </div>
     <div id="quota-hint" class="quota-hint" hidden></div>
     <div id="last-updated" class="last-updated muted" hidden></div>
   </div>`;
@@ -129,6 +136,13 @@ if (view === 'capsule') {
 }
 
 function percent(value) { return value == null ? '--' : `${Math.round(value)}`; }
+function renderProgress(track, fill, value) {
+  const amount=Number.isFinite(value) ? Math.max(0,Math.min(100,value)) : null;
+  track.hidden=amount == null;
+  fill.style.width=amount == null ? '' : `${amount}%`;
+  if (amount == null) track.removeAttribute('aria-valuenow');
+  else track.setAttribute('aria-valuenow',amount);
+}
 function expiry(epoch) {
   const date = new Date(epoch * 1000);
   return `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')} 到期`;
@@ -151,6 +165,7 @@ async function renderState() {
     const hintLevel = ['notice', 'urgent'].includes(state.hintLevel) ? state.hintLevel : 'none';
     document.getElementById('hint-dot').dataset.level = hintLevel;
     app.querySelector('.capsule').setAttribute('aria-label', [`${state.quotaMode === 'weekly' ? '本周' : state.quotaMode === 'five-hour' ? '五小时' : ''}剩余额度 ${state.capsule}`, quotaStatus, ...(state.hintMessages || [])].filter(Boolean).join('，'));
+    window.BadgeGlass?.alignNumber(document.getElementById('percent'));
   } else if (view === 'detail') {
     app.querySelector('.detail-card').dataset.constrained=String(!!state.detailConstrained);
     renderedCreditHint = state.creditHint || null;
@@ -184,9 +199,15 @@ async function renderState() {
       updated.textContent = `上次成功更新 ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
     }
     const fill = document.getElementById('fill');
-    fill.style.width = `${primary ?? 0}%`;
-    fill.parentElement && (fill.parentElement.hidden=primary == null);
+    const primaryTrack=document.getElementById('primary-track');
+    primaryTrack.setAttribute('aria-label',weeklyOnly ? '本周剩余额度' : '5 小时剩余额度');
+    renderProgress(primaryTrack,fill,primary);
     fill.dataset.band = blocked ? 'blocked' : state.progressBand;
+    document.getElementById('five-percent').dataset.band = fill.dataset.band || 'unknown';
+    const weeklyFill=document.getElementById('weekly-fill');
+    renderProgress(document.getElementById('weekly-track'),weeklyFill,weeklyOnly ? null : state.weekly);
+    weeklyFill.dataset.band = !Number.isFinite(state.weekly) ? 'unknown' : state.weekly < 20 ? 'orange' : state.weekly < 40 ? 'yellow' : 'green';
+    document.getElementById('weekly-percent').dataset.band = weeklyFill.dataset.band;
     document.getElementById('weekly-percent').hidden=state.weekly == null;
     document.getElementById('week-value').textContent = percent(state.weekly);
     document.getElementById('weekly-reset').textContent = state.weekReset;
@@ -229,6 +250,7 @@ async function render() {
 }
 let nativePressed = null;
 window.__TAURI__.event.listen(`native-input-${view}`, async ({ payload: input }) => {
+  window.BadgeLiquid?.handleInput(input);
   if (view === 'capsule') {
     if (input.kind === 'down') await invoke('start_drag');
     else if (input.kind === 'up' || input.kind === 'cancel') await invoke('stop_drag');

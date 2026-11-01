@@ -95,20 +95,55 @@ mod tests {
         assert!(settings.celebration_state.welcome_done);
     }
     #[test]
-    fn settings_round_trip_keeps_glass_default_theme() {
-        let source = Settings {
-            offset_x: 18.5,
-            offset_y: -7.0,
-            ..Settings::default()
-        };
-        let value = serde_json::to_vec(&source).unwrap();
-        let decoded: Settings = serde_json::from_slice(&value).unwrap();
-        assert_eq!(decoded.theme, crate::domain::Theme::Glass);
-        assert_eq!((decoded.offset_x, decoded.offset_y), (18.5, -7.0));
-        assert!(!decoded.always_on_top);
-        let legacy = br#"{"theme":"system","offsetX":0.0,"offsetY":0.0,"startWithWindows":false}"#;
-        let migrated: Settings = serde_json::from_slice(legacy).unwrap();
-        assert_eq!(migrated.theme, crate::domain::Theme::System);
-        assert!(!migrated.always_on_top);
+    fn settings_round_trip_keeps_each_selected_theme() {
+        for name in ["liquid", "frost", "system"] {
+            let source = Settings {
+                theme: serde_json::from_value(serde_json::json!(name)).unwrap(),
+                offset_x: 18.5,
+                offset_y: -7.0,
+                start_with_windows: true,
+                always_on_top: true,
+                ..Settings::default()
+            };
+            let value = serde_json::to_vec_pretty(&source).unwrap();
+            let decoded = decode(Some(&value), true);
+            assert_eq!(decoded.theme, source.theme);
+            assert_eq!(serde_json::to_value(&decoded).unwrap()["theme"], name);
+            assert_eq!((decoded.offset_x, decoded.offset_y), (18.5, -7.0));
+            assert!(decoded.start_with_windows);
+            assert!(decoded.always_on_top);
+        }
+    }
+
+    #[test]
+    fn missing_or_invalid_settings_default_to_liquid() {
+        for (bytes, existing) in [(None, false), (None, true), (Some(&b"corrupt"[..]), true)] {
+            let settings = decode(bytes, existing);
+            assert_eq!(serde_json::to_value(settings).unwrap()["theme"], "liquid");
+        }
+    }
+
+    #[test]
+    fn legacy_glass_migrates_to_liquid_and_system_is_preserved() {
+        for (old, expected) in [
+            ("glass", "liquid"),
+            ("transparent", "liquid"),
+            ("system", "system"),
+        ] {
+            let bytes = serde_json::to_vec(&serde_json::json!({
+                "theme": old,
+                "offsetX": 18.5,
+                "offsetY": -7.0,
+                "startWithWindows": true,
+                "alwaysOnTop": true
+            }))
+            .unwrap();
+            let settings = decode(Some(&bytes), true);
+            assert_eq!(serde_json::to_value(&settings).unwrap()["theme"], expected);
+            assert_eq!((settings.offset_x, settings.offset_y), (18.5, -7.0));
+            assert!(settings.start_with_windows);
+            assert!(settings.always_on_top);
+            assert!(settings.celebration_state.welcome_done);
+        }
     }
 }

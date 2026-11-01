@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1457" height="912" viewBox="0 0 1457 912" preserveAspectRatio="none">
+<defs>
+ <linearGradient id="body" x2="0" y2="1"><stop stop-color="#fbfdfe" stop-opacity=".84"/><stop offset=".42" stop-color="#eaf0f4" stop-opacity=".72"/><stop offset="1" stop-color="#dce6ed" stop-opacity=".8"/></linearGradient>
+ <linearGradient id="rim" x2="0" y2="1"><stop stop-color="#9dabb5" stop-opacity=".35"/><stop offset=".16" stop-color="#fff" stop-opacity=".95"/><stop offset=".78" stop-color="#c1cfd9" stop-opacity=".38"/><stop offset="1" stop-color="#f9fdff" stop-opacity=".85"/></linearGradient>
+ <radialGradient id="light" cx=".33" cy=".12" r=".9"><stop stop-color="#fff" stop-opacity=".2"/><stop offset=".65" stop-color="#fff" stop-opacity="0"/></radialGradient>
+ <linearGradient id="lower" x2="0" y2="1"><stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".38"/></linearGradient>
+</defs>
+<rect x="12" y="12" width="1433" height="888" rx="116" fill="url(#body)" stroke="url(#rim)" stroke-width="12"/>
+<rect x="30" y="30" width="1397" height="852" rx="102" fill="url(#light)" stroke="#fff" stroke-opacity=".55" stroke-width="5"/>
+<rect x="46" y="46" width="1365" height="820" rx="90" fill="none" stroke="#879bab" stroke-opacity=".1" stroke-width="4"/>
+<path d="M76 89 C139 42 232 48 730 48 C1170 48 1325 45 1381 88" fill="none" stroke="#fff" stroke-opacity=".82" stroke-width="20" stroke-linecap="round"/>
+<path d="M48 173 V736 Q48 861 166 861 H1291 Q1410 861 1410 736 V173" fill="none" stroke="url(#lower)" stroke-width="13" stroke-linecap="round"/>
+</svg>

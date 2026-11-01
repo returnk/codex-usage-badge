@@ -10,7 +10,8 @@ async function page(view, overrides = {}, transport) {
   const frames = [];
   const element = id => {
     if (!elements.has(id)) elements.set(id, { textContent: '', hidden: false, style: {}, dataset: {},
-      attributes: {}, setAttribute(name, value) { this.attributes[name] = value; },
+      attributes: {}, setAttribute(name, value) { this.attributes[name] = String(value); },
+      removeAttribute(name) { delete this.attributes[name]; },
       classList: { toggle(name, active) { element(id).dataset[name] = !!active; } }, addEventListener(name, handler) { listeners.set(`${id}:${name}`, handler); },
       getBoundingClientRect() { return { x: 2, y: 2, width: 67, height: 26 }; }, setPointerCapture() {},
       replaceChildren() {}, append() {} });
@@ -20,7 +21,13 @@ async function page(view, overrides = {}, transport) {
     weekReset: '10/4 01:10 重置', weeklyExhausted: false, freshness: 'fresh', progressBand: 'yellow',
     credits: [], creditCount: 2, creditOpen: false, topmost: false, menuRequestId: 7, ...overrides };
   const app = element('app');
-  Object.defineProperty(app, 'innerHTML', { set(html) { for (const match of html.matchAll(/id="([^"]+)"/g)) element(match[1]); for(const match of html.matchAll(/id="([^"]+)"[^>]*>([^<]*)</g)) element(match[1]).textContent=match[2]; } });
+  Object.defineProperty(app, 'innerHTML', { set(html) {
+    for (const match of html.matchAll(/<[^>]+\bid="([^"]+)"[^>]*>/g)) {
+      const target=element(match[1]);
+      for (const attribute of match[0].matchAll(/([\w-]+)="([^"]*)"/g)) target.setAttribute(attribute[1],attribute[2]);
+    }
+    for(const match of html.matchAll(/id="([^"]+)"[^>]*>([^<]*)</g)) element(match[1]).textContent=match[2];
+  } });
   app.querySelector = selector => element(selector);
   const document = { body: {}, documentElement: { dataset: {} }, getElementById: element,
     createElement: element, querySelectorAll() { return [...elements.values()]; }, addEventListener(name, handler) { listeners.set(`document:${name}`, handler); } };
@@ -32,8 +39,30 @@ async function page(view, overrides = {}, transport) {
     window, document, location: { search: `?view=${view}` }, URLSearchParams, Date, Math, innerWidth: 71, innerHeight: 30,
     devicePixelRatio: 1, getComputedStyle() { return {paddingBottom:'12px'}; }, requestAnimationFrame(handler) { frames.push(handler); }, console });
   await new Promise(resolve => setImmediate(resolve));
-  return { elements, listeners, calls, state, document, media, frames };
+  return { elements, listeners, calls, state, document, media, frames, window };
 }
+
+test('all badge views share liquid warm and system skins, including live switching', async () => {
+  for(const view of ['capsule','detail','credit','menu']){
+    const p=await page(view,{theme:'liquid'});
+    for(const [theme,skin]of [['liquid','liquid'],['glass','liquid'],['frost','warm'],['system','light']]){
+      p.media.matches=false;p.state.theme=theme;
+      await p.listeners.get('tauri:state-updated')();
+      assert.equal(p.document.documentElement.dataset.theme,skin,`${view}: ${theme}`);
+      p.media.matches=true;p.listeners.get('media:change')();
+      assert.equal(p.document.documentElement.dataset.theme,theme==='system'?'dark':skin);
+    }
+  }
+});
+
+test('native movement reaches liquid material without consuming existing input actions', async () => {
+  const p=await page('capsule',{theme:'liquid'}),received=[];
+  p.window.BadgeLiquid={handleInput:input=>received.push(input)};
+  for(const kind of ['move','leave','down','up'])await p.listeners.get('tauri:native-input-capsule')({payload:{kind,x:12,y:9}});
+  assert.deepEqual(received.map(input=>input.kind),['move','leave','down','up']);
+  assert.ok(p.calls.some(([command])=>command==='start_drag'));
+  assert.ok(p.calls.some(([command])=>command==='stop_drag'));
+});
 
 test('global capsule right click suppresses browser menu and requests our popup', async () => {
   const p = await page('capsule', { topmost: true });
@@ -203,6 +232,20 @@ test('unavailable credits are unknown rather than zero', async () => {
   assert.equal(p.elements.get('credit-count').textContent, '重置机会未知');
 });
 
+test('credit summary distinguishes zero, unknown, count-only and available details', async () => {
+  for (const [creditCount,credits,label,showDetails] of [
+    [0,[],'0',false],
+    [null,[],'重置机会未知',false],
+    [2,[],'2',false],
+    [1,[{id:'available',expiresAt:1793808000}],'1',true],
+  ]) {
+    const p=await page('detail',{creditCount,credits});
+    assert.equal(String(p.elements.get('credit-count').textContent),label);
+    assert.equal(p.elements.get('credit-suffix').hidden,creditCount==null);
+    assert.equal(p.elements.get('credit-button').hidden,!showDetails);
+  }
+});
+
 test('cached quotas visibly identify a failed refresh', async () => {
   const p = await page('detail', { freshness: 'stale' });
   assert.match(p.elements.get('five-reset').textContent, /数据待更新/);
@@ -261,6 +304,74 @@ test('weekly exhaustion stays explicit and reminder state can be enabled', async
   assert.match(p.elements.get('five-reset').textContent, /本周额度已用完/);
   assert.equal(p.elements.get('fill').dataset.band, 'blocked');
   assert.equal(p.elements.has('notifications-toggle'), false);
+});
+
+test('detail groups both quotas and exposes independent accessible progress bars', async () => {
+  const p=await page('detail',{fiveHour:12,weekly:68,progressBand:'orange'});
+  assert.ok(p.elements.has('weekly-track'),'weekly quota needs its own progress bar');
+  for (const id of ['primary-section','weekly-section']) assert.equal(p.elements.get(id).attributes.class,'quota-section');
+  for (const [trackId,fillId,value,label,band] of [
+    ['primary-track','fill','12','5 小时剩余额度','orange'],
+    ['weekly-track','weekly-fill','68','本周剩余额度','green'],
+  ]) {
+    const track=p.elements.get(trackId),fill=p.elements.get(fillId);
+    assert.equal(track.hidden,false);
+    assert.equal(track.attributes.role,'progressbar');
+    assert.equal(track.attributes['aria-label'],label);
+    assert.equal(track.attributes['aria-valuemin'],'0');
+    assert.equal(track.attributes['aria-valuemax'],'100');
+    assert.equal(track.attributes['aria-valuenow'],value);
+    assert.equal(fill.style.width,`${value}%`);
+    assert.equal(fill.dataset.band,band);
+  }
+});
+
+test('weekly progress preserves real zero and uses its own threshold bands when primary is blocked', async () => {
+  const p=await page('detail',{fiveHour:38,weekly:0,weeklyExhausted:true,progressBand:'yellow'});
+  for (const [weekly,band] of [[0,'orange'],[19.99,'orange'],[20,'yellow'],[39.99,'yellow'],[40,'green'],[100,'green']]) {
+    p.state.weekly=weekly;
+    await p.listeners.get('tauri:state-updated')();
+    assert.equal(p.elements.get('weekly-track').hidden,false);
+    assert.equal(p.elements.get('weekly-track').attributes['aria-valuenow'],String(weekly));
+    assert.equal(p.elements.get('weekly-fill').style.width,`${weekly}%`);
+    assert.equal(p.elements.get('weekly-fill').dataset.band,band);
+    assert.equal(p.elements.get('weekly-percent').dataset.band,band);
+    assert.equal(p.elements.get('fill').dataset.band,'blocked');
+    assert.equal(p.elements.get('fill').style.width,'38%');
+  }
+});
+
+test('unknown quota progress clears earlier values without inventing zero and recovers independently', async () => {
+  const p=await page('detail');
+  p.state.fiveHour=null;p.state.weekly=null;
+  await p.listeners.get('tauri:state-updated')();
+  for (const [trackId,fillId] of [['primary-track','fill'],['weekly-track','weekly-fill']]) {
+    assert.equal(p.elements.get(trackId).hidden,true);
+    assert.equal(p.elements.get(trackId).attributes['aria-valuenow'],undefined);
+    assert.equal(p.elements.get(fillId).style.width,'');
+  }
+  assert.equal(p.elements.get('week-value').textContent,'--');
+  p.state.weekly=0;
+  await p.listeners.get('tauri:state-updated')();
+  assert.equal(p.elements.get('primary-track').hidden,true);
+  assert.equal(p.elements.get('weekly-track').hidden,false);
+  assert.equal(p.elements.get('weekly-track').attributes['aria-valuenow'],'0');
+});
+
+test('progress widths and accessibility values stay within the percentage range', async () => {
+  const p=await page('detail');
+  for (const [value,expected] of [[-5,'0'],[125,'100']]) {
+    p.state.fiveHour=value;p.state.weekly=value;
+    await p.listeners.get('tauri:state-updated')();
+    for (const [trackId,fillId] of [['primary-track','fill'],['weekly-track','weekly-fill']]) {
+      assert.equal(p.elements.get(trackId).attributes['aria-valuenow'],expected);
+      assert.equal(p.elements.get(fillId).style.width,`${expected}%`);
+    }
+  }
+  p.state.fiveHour=NaN;p.state.weekly=Infinity;
+  await p.listeners.get('tauri:state-updated')();
+  assert.equal(p.elements.get('primary-track').hidden,true);
+  assert.equal(p.elements.get('weekly-track').hidden,true);
 });
 
 test('fresh detail hides last success time while retaining it for failed refreshes', async () => {
@@ -331,6 +442,10 @@ test('weekly-only detail uses weekly header percentage track and standalone cred
   assert.equal(p.elements.get('quota-label').textContent,'本周剩余');
   assert.equal(p.elements.get('five-value').textContent,'69');
   assert.equal(p.elements.get('fill').style.width,'69%');
+  assert.equal(p.elements.get('primary-track').attributes['aria-label'],'本周剩余额度');
+  assert.equal(p.elements.get('primary-track').attributes['aria-valuenow'],'69');
+  assert.equal(p.elements.get('weekly-track').hidden,true);
+  assert.equal(p.elements.get('weekly-track').attributes['aria-valuenow'],undefined);
   assert.equal(p.elements.get('five-reset').hidden,true);
   assert.equal(p.elements.get('weekly-reset').textContent,p.state.weekReset);
   assert.equal(p.elements.get('weekly-row').hidden,true);

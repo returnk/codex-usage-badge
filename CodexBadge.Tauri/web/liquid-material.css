@@ -1,0 +1,18 @@
+/* Isolated rendering experiment; layout and application bindings remain unchanged. */
+html[data-live-material="true"] body { isolation: isolate; }
+html[data-live-material="true"] #app { position: relative; z-index: 1; }
+.live-material-canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+html[data-live-material="true"][data-theme="liquid"] .capsule,
+html[data-live-material="true"][data-theme="liquid"] .detail-card,
+html[data-live-material="true"][data-theme="liquid"] .quota-section,
+html[data-live-material="true"][data-theme="liquid"] .track,
+html[data-live-material="true"][data-theme="liquid"] .fill {
+  background: transparent;
+  border-color: transparent;
+  border-image: none;
+  box-shadow: none;
+}
+html[data-live-material="true"][data-theme="liquid"] .capsule::before,
+html[data-live-material="true"][data-theme="liquid"] #credit-summary::before,
+html[data-live-material="true"][data-theme="liquid"] .fill::before,
+html[data-live-material="true"][data-theme="liquid"] .fill::after { display: none; }

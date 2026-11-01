@@ -3,14 +3,38 @@ async function page(state,transport){
  const elements=new Map(),listeners=new Map(),calls=[];
  const element=id=>{if(!elements.has(id))elements.set(id,{textContent:'',hidden:false,disabled:false,focus(){this.focused=true;},addEventListener(event,fn){listeners.set(`${id}:${event}`,fn);}});return elements.get(id);};
  const document={documentElement:{dataset:{}},getElementById:element,addEventListener(event,fn){listeners.set(`document:${event}`,fn);}};
- const window={addEventListener(){},matchMedia:()=>({matches:false,addEventListener(){}}),__TAURI__:{core:{invoke:async(cmd,args)=>{calls.push([cmd,args]);return transport?transport(cmd,args):cmd==='get_authorization_state'?state:true;}},event:{listen:async(event,fn)=>listeners.set(event,fn)}}};
+ const media={matches:false,addEventListener(event,fn){listeners.set(`media:${event}`,fn);}};
+ const window={addEventListener(){},matchMedia:query=>query.startsWith('(resolution:')?{addEventListener(){}}:media,__TAURI__:{core:{invoke:async(cmd,args)=>{calls.push([cmd,args]);return transport?transport(cmd,args):cmd==='get_authorization_state'?state:true;}},event:{listen:async(event,fn)=>listeners.set(event,fn)}}};
  vm.runInNewContext(fs.readFileSync(`${__dirname}/../web/authorization.js`,'utf8'),{document,window,devicePixelRatio:1.25,requestAnimationFrame:fn=>fn(),console});
- await new Promise(resolve=>setImmediate(resolve));return {elements,listeners,calls};
+ await new Promise(resolve=>setImmediate(resolve));return {elements,listeners,calls,document,media};
 }
+
+test('open authorization follows selected and system themes without granting permission',async()=>{
+ const state={session:2,theme:'liquid',busy:false};const p=await page(state);
+ for(const [theme,skin]of [['liquid','liquid'],['frost','warm'],['system','light']]){
+  p.media.matches=false;state.theme=theme;await p.listeners.get('state-updated')();
+  assert.equal(p.document.documentElement.dataset.theme,skin);
+  p.media.matches=true;await p.listeners.get('media:change')();
+  assert.equal(p.document.documentElement.dataset.theme,theme==='system'?'dark':skin);
+ }
+ assert.equal(p.elements.get('authorization-cancel').focused,true);
+ assert.ok(!p.calls.some(([command])=>command==='answer_authorization'));
+});
 test('opening shows account as text and focuses cancel without granting permission',async()=>{
  const p=await page({session:3,label:'<b>demo@example.test (PLUS)</b>',theme:'glass',busy:false});
  assert.equal(p.elements.get('authorization-account').textContent,'<b>demo@example.test (PLUS)</b>');
  assert.equal(p.elements.get('authorization-cancel').focused,true);
+ assert.ok(!p.calls.some(([cmd])=>cmd==='answer_authorization'));
+});
+
+test('cancel keeps safe default focus while its ring follows keyboard navigation',async()=>{
+ const p=await page({session:4,theme:'liquid',busy:false});
+ assert.equal(p.elements.get('authorization-cancel').focused,true);
+ assert.notEqual(p.document.documentElement.dataset.keyboardFocus,'true');
+ await p.listeners.get('document:keydown')({key:'Tab'});
+ assert.equal(p.document.documentElement.dataset.keyboardFocus,'true');
+ await p.listeners.get('document:pointerdown')();
+ assert.equal(p.document.documentElement.dataset.keyboardFocus,'false');
  assert.ok(!p.calls.some(([cmd])=>cmd==='answer_authorization'));
 });
 test('Escape cancels the current session; only the explicit primary button accepts',async()=>{

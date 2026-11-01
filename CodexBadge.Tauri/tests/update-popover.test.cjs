@@ -1,8 +1,9 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 async function page(state,transport){const elements=new Map(),calls=[],listeners=new Map();const element=id=>{if(!elements.has(id))elements.set(id,{textContent:'',hidden:false,disabled:false,style:{},setPointerCapture(){},children:[],replaceChildren(...items){this.children=items;this.textContent=items.map(item=>item.textContent).join('\n');},addEventListener(event,fn){listeners.set(`${id}:${event}`,fn)}});return elements.get(id)};
 const document={documentElement:{dataset:{}},getElementById:element,createElement:()=>({textContent:''}),addEventListener(event,fn){listeners.set(`document:${event}`,fn)}};
-const window={addEventListener(event,fn){listeners.set(`window:${event}`,fn)},matchMedia:()=>({matches:false,addEventListener(){}}),__TAURI__:{core:{invoke:async(command,args)=>{calls.push([command,args]);return transport?transport(command,args):command==='get_update_state'?state:true}},event:{listen:async(event,fn)=>{listeners.set(event,fn)}}}};
-vm.runInNewContext(fs.readFileSync(`${__dirname}/../web/update.js`,'utf8'),{document,window,devicePixelRatio:1,requestAnimationFrame:fn=>fn(),console});await new Promise(resolve=>setImmediate(resolve));return {elements,calls,listeners};}
+const media={matches:false,addEventListener(event,fn){listeners.set(`media:${event}`,fn);}};
+const window={addEventListener(event,fn){listeners.set(`window:${event}`,fn)},matchMedia:query=>query.startsWith('(resolution:')?{addEventListener(){}}:media,__TAURI__:{core:{invoke:async(command,args)=>{calls.push([command,args]);return transport?transport(command,args):command==='get_update_state'?state:true}},event:{listen:async(event,fn)=>{listeners.set(event,fn)}}}};
+vm.runInNewContext(fs.readFileSync(`${__dirname}/../web/update.js`,'utf8'),{document,window,devicePixelRatio:1,requestAnimationFrame:fn=>fn(),console});await new Promise(resolve=>setImmediate(resolve));return {elements,calls,listeners,document,media};}
 test('loading update popover retains fixed slots and disables release action',async()=>{const p=await page({session:1,checking:true,theme:'glass',currentVersion:'0.3.2'});assert.equal(p.elements.get('update-title').textContent,'正在检查更新…');assert.equal(p.elements.get('release-button').disabled,true);assert.ok(p.calls.some(([cmd])=>cmd==='update_ready'));});
 test('release notes are text and closing never changes quota state',async()=>{const p=await page({session:2,checking:false,theme:'system',currentVersion:'0.3.2',release:{available:true,version:'0.3.3',tag:'v0.3.3',notes:'<script>修复()</script>'}});assert.equal(p.elements.get('update-title').textContent,'发现新版本');assert.equal(p.elements.get('update-notes').textContent,'<script>修复()</script>');await p.listeners.get('release-button:click')();assert.ok(p.calls.some(([cmd,args])=>cmd==='open_release'&&args.tag==='v0.3.3'));await p.listeners.get('close-update:click')();assert.ok(p.calls.some(([cmd])=>cmd==='close_update'));assert.ok(!p.calls.some(([cmd])=>cmd==='refresh_quota'));});
 test('failed check offers retry in the primary control',async()=>{const p=await page({session:3,checking:false,theme:'glass',currentVersion:'0.3.2',error:'网络连接失败'});assert.equal(p.elements.get('update-title').textContent,'暂时无法检查更新');assert.equal(p.elements.get('update-notes').textContent,'网络连接失败');assert.equal(p.elements.get('install-button').textContent,'重新检查');await p.listeners.get('install-button:click')();assert.ok(p.calls.some(([cmd])=>cmd==='retry_update'));});
@@ -90,4 +91,15 @@ test('failed move still ends drag so normal blur closing is restored',async()=>{
  p.listeners.get('update-drag:pointerup')(event);
  await new Promise(resolve=>setImmediate(resolve));
  assert.ok(p.calls.some(([cmd,args])=>cmd==='end_update_drag'&&args.dragId===42));
+});
+
+test('open update follows selected and system themes without starting installation',async()=>{
+ const state={session:1,theme:'liquid',checking:true};const p=await page(state);
+ for(const [theme,skin]of [['liquid','liquid'],['frost','warm'],['system','light']]){
+  p.media.matches=false;state.theme=theme;await p.listeners.get('state-updated')();
+  assert.equal(p.document.documentElement.dataset.theme,skin);
+  p.media.matches=true;p.listeners.get('media:change')();
+  assert.equal(p.document.documentElement.dataset.theme,theme==='system'?'dark':skin);
+ }
+ assert.ok(!p.calls.some(([command])=>command==='install_update'));
 });

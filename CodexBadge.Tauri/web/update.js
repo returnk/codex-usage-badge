@@ -2,8 +2,8 @@ const invoke=(command,args={})=>window.__TAURI__.core.invoke(command,args);
 const el=id=>document.getElementById(id);
 let releaseTag=null, rendering=false,again=false,latestState=null,commandError=null;
 const systemTheme=window.matchMedia('(prefers-color-scheme: dark)');
-let theme='glass';
-function applyTheme(){document.documentElement.dataset.theme=theme==='system'?(systemTheme.matches?'dark':'light'):theme;}
+let theme='liquid';
+function applyTheme(){document.documentElement.dataset.theme=theme==='system'?(systemTheme.matches?'dark':'light'):theme==='frost'?'warm':'liquid';}
 systemTheme.addEventListener('change',applyTheme);
 function noteSummary(notes){
  let source=(notes||'暂无更新说明').replace(/\r/g,'');

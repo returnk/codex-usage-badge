@@ -18,6 +18,23 @@ const REFRESH_POPUP: u32 = WM_APP + 43;
 const AUTHORIZATION_POPUP: u32 = WM_APP + 44;
 static CLASS_ID: AtomicUsize = AtomicUsize::new(0);
 
+fn refresh_system_palette(checks: &Checks) -> bool {
+    let palette = checks.palette.load(Ordering::Relaxed);
+    if matches!(palette, 1 | 2) {
+        checks
+            .palette
+            .compare_exchange(
+                palette,
+                crate::popup::system_palette(),
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            )
+            .is_ok()
+    } else {
+        false
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum TrayAction {
     Startup,
@@ -386,11 +403,7 @@ unsafe extern "system" fn window_proc(
                 return LRESULT(0);
             }
             WM_SETTINGCHANGE | WM_THEMECHANGED => {
-                if state.checks.palette.load(Ordering::Relaxed) != 0 {
-                    state
-                        .checks
-                        .palette
-                        .store(crate::popup::system_palette(), Ordering::Relaxed);
+                if refresh_system_palette(&state.checks) {
                     crate::popup::refresh(state.popup);
                 }
                 return LRESULT(0);
@@ -428,6 +441,23 @@ unsafe extern "system" fn window_proc(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn system_theme_notifications_preserve_fixed_palette_choices() {
+        let checks = Checks::default();
+        for mode in [0, 3] {
+            checks.palette.store(mode, Ordering::Relaxed);
+            assert!(!refresh_system_palette(&checks));
+            assert_eq!(checks.palette.load(Ordering::Relaxed), mode);
+        }
+        for mode in [1, 2] {
+            checks.palette.store(mode, Ordering::Relaxed);
+            assert!(refresh_system_palette(&checks));
+            assert_eq!(
+                checks.palette.load(Ordering::Relaxed),
+                crate::popup::system_palette()
+            );
+        }
+    }
     #[test]
     fn packaged_tray_icon_has_valid_images_at_supported_sizes() {
         let bytes = include_bytes!("../icons/icon.ico");

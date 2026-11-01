@@ -2,6 +2,8 @@ use crate::{
     domain, native,
     tray::{Checks, TrayAction},
 };
+#[path = "popup_material.rs"]
+mod material;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -254,12 +256,14 @@ unsafe fn paint_hint(window: HWND, state: &HintState, position: (i32, i32)) -> b
     let p = |v: f64| domain::dip_to_px(v, state.dpi);
     let lines = reset_hint(&state.checks);
     let (size, rows) = hint_layout(state.dpi, &lines);
+    let mode = state.checks.palette.load(Ordering::Relaxed);
     render_layer(
         window,
         position,
         size,
         &[(0.0, 0.0, size.0 as f64, size.1 as f64)],
         p(15.0) as f64,
+        mode == 0,
         |dc| {
             let client = RECT {
                 left: 0,
@@ -267,15 +271,15 @@ unsafe fn paint_hint(window: HWND, state: &HintState, position: (i32, i32)) -> b
                 right: size.0,
                 bottom: size.1,
             };
-            background(dc, client, state.checks.palette.load(Ordering::Relaxed));
-            let mode = state.checks.palette.load(Ordering::Relaxed);
-            let dark = mode == 2;
-            let fg = COLORREF(if dark { 0x00b8afa8 } else { 0x00887766 });
+            background(dc, client, state.dpi, mode);
+        },
+        |dc| {
+            let fg = MenuPalette::from_mode(mode).foreground;
             let font = text_font(11, state.dpi);
             let old = SelectObject(dc, HGDIOBJ(font.0));
             SetBkMode(dc, TRANSPARENT);
             SetTextColor(dc, fg);
-            for (line, mut row) in lines.iter().zip(rows) {
+            for (line, mut row) in lines.iter().zip(rows.iter().copied()) {
                 let mut value: Vec<u16> = line.encode_utf16().collect();
                 DrawTextW(
                     dc,
@@ -804,6 +808,54 @@ unsafe fn text(
     SelectObject(dc, previous);
     let _ = DeleteObject(HGDIOBJ(font.0));
 }
+unsafe fn menu_icon(dc: HDC, row: RECT, checked: bool, color: COLORREF, dpi: u32) {
+    // Center the visible strokes, rather than a font's line box. Both icons
+    // share the rightmost 16 DIP of the label area and scale with the row.
+    let scale = dpi as f64 / 96.0;
+    let center = (
+        row.right as f64 - 8.0 * scale,
+        (row.top + row.bottom) as f64 / 2.0,
+    );
+    let points = if checked {
+        [(-4.5, -0.5), (-1.5, 3.5), (4.5, -3.5)]
+    } else {
+        [(-2.0, -4.0), (2.0, 0.0), (-2.0, 4.0)]
+    }
+    .map(|(x, y)| (center.0 + x * scale, center.1 + y * scale));
+    let radius = 0.75 * scale;
+    let extent = 5.0 * scale + radius + 0.5;
+    for y in (center.1 - extent).floor() as i32..=(center.1 + extent).ceil() as i32 {
+        for x in (center.0 - extent).floor() as i32..=(center.0 + extent).ceil() as i32 {
+            let distance = points
+                .windows(2)
+                .map(|segment| {
+                    let (a, b) = (segment[0], segment[1]);
+                    let delta = (b.0 - a.0, b.1 - a.1);
+                    let point = (x as f64 + 0.5 - a.0, y as f64 + 0.5 - a.1);
+                    let t = ((point.0 * delta.0 + point.1 * delta.1)
+                        / (delta.0 * delta.0 + delta.1 * delta.1))
+                        .clamp(0.0, 1.0);
+                    (point.0 - t * delta.0).hypot(point.1 - t * delta.1)
+                })
+                .fold(f64::INFINITY, f64::min);
+            // One physical pixel of edge coverage works with the existing
+            // black/white GDI passes that recover foreground alpha.
+            let coverage = (radius + 0.5 - distance).clamp(0.0, 1.0);
+            if coverage == 0.0 {
+                continue;
+            }
+            let previous = GetPixel(dc, x, y).0;
+            let mut blended = 0;
+            for shift in [0, 8, 16] {
+                let foreground = ((color.0 >> shift) & 255) as f64;
+                let background = ((previous >> shift) & 255) as f64;
+                blended |=
+                    ((background + (foreground - background) * coverage).round() as u32) << shift;
+            }
+            let _ = SetPixelV(dc, x, y, COLORREF(blended));
+        }
+    }
+}
 pub fn system_palette() -> usize {
     if winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
         .open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize")
@@ -815,6 +867,9 @@ pub fn system_palette() -> usize {
         1
     }
 }
+// Palette 0 is Binglan, 1/2 follow the system light/dark choice, and 3 is
+// fixed warm fog. Keeping 3 distinct prevents Windows theme notifications
+// from changing an explicitly selected light appearance.
 #[derive(Clone, Copy)]
 struct MenuPalette {
     top: (u16, u16, u16),
@@ -827,6 +882,14 @@ struct MenuPalette {
 impl MenuPalette {
     fn from_mode(mode: usize) -> Self {
         match mode {
+            0 => Self {
+                top: (255, 255, 255),
+                bottom: (226, 238, 252),
+                foreground: COLORREF(0x0063462f),
+                hover: COLORREF(0x00eee0c9),
+                separator: COLORREF(0x00cdb79b),
+                accent: COLORREF(0x009c7447),
+            },
             2 => Self {
                 top: (46, 50, 58),
                 bottom: (34, 36, 41),
@@ -835,7 +898,7 @@ impl MenuPalette {
                 separator: COLORREF(0x00504840),
                 accent: COLORREF(0x00ffa772),
             },
-            1 => Self {
+            3 => Self {
                 top: (246, 228, 215),
                 bottom: (220, 231, 244),
                 foreground: COLORREF(0x003d3836),
@@ -854,7 +917,11 @@ impl MenuPalette {
         }
     }
 }
-unsafe fn background(dc: HDC, rect: RECT, mode: usize) {
+unsafe fn background(dc: HDC, rect: RECT, dpi: u32, mode: usize) {
+    if mode == 0 {
+        material::panel(dc, rect, dpi);
+        return;
+    }
     let palette = MenuPalette::from_mode(mode);
     let colors = [palette.top, palette.bottom];
     let vertices = [
@@ -902,17 +969,34 @@ unsafe fn paint(window: HWND, state: &State) {
 }
 unsafe fn paint_menu(window: HWND, state: &State, position: (i32, i32), size: (i32, i32)) -> bool {
     let panes = menu_panes(state.dpi, state.settings, state.left_submenu);
+    let mode = state.checks.palette.load(Ordering::Relaxed);
     render_layer(
         window,
         position,
         size,
         &panes,
         15.0 * state.dpi as f64 / 96.0,
-        |dc| draw_menu(dc, state),
+        mode == 0,
+        |dc| draw_menu_background(dc, state, mode),
+        |dc| draw_menu(dc, state, mode),
     )
 }
-unsafe fn draw_menu(dc: HDC, state: &State) {
-    let mode = state.checks.palette.load(Ordering::Relaxed);
+unsafe fn draw_menu_background(dc: HDC, state: &State, mode: usize) {
+    let p = |v: f64| domain::dip_to_px(v, state.dpi);
+    let rect = |x: f64, y: f64, w: f64, h: f64| RECT {
+        left: p(x),
+        top: p(y),
+        right: p(x + w),
+        bottom: p(y + h),
+    };
+    let root = if state.left_submenu { 184.0 } else { 0.0 };
+    let child = if state.left_submenu { 0.0 } else { 184.0 };
+    background(dc, rect(root, 0.0, 180.0, 108.0), state.dpi, mode);
+    if state.settings {
+        background(dc, rect(child, 0.0, 180.0, 108.0), state.dpi, mode);
+    }
+}
+unsafe fn draw_menu(dc: HDC, state: &State, mode: usize) {
     let palette = MenuPalette::from_mode(mode);
     let fg = palette.foreground;
     let accent = palette.accent;
@@ -925,10 +1009,6 @@ unsafe fn draw_menu(dc: HDC, state: &State) {
     };
     let root = if state.left_submenu { 184.0 } else { 0.0 };
     let child = if state.left_submenu { 0.0 } else { 184.0 };
-    background(dc, rect(root, 0.0, 180.0, 108.0), mode);
-    if state.settings {
-        background(dc, rect(child, 0.0, 180.0, 108.0), mode);
-    }
     let mut rows = vec![
         (
             0,
@@ -979,7 +1059,7 @@ unsafe fn draw_menu(dc: HDC, state: &State) {
         label_rect.right -= p(10.0);
         text(dc, label, label_rect, 13, fg, DT_LEFT, state.dpi);
         if checked == Some(true) {
-            text(dc, "✓", label_rect, 16, accent, DT_RIGHT, state.dpi);
+            menu_icon(dc, label_rect, true, accent, state.dpi);
         }
         if index == 4 && state.checks.reset_pending.load(Ordering::Acquire) {
             text(dc, "处理中…", label_rect, 10, accent, DT_RIGHT, state.dpi);
@@ -1003,7 +1083,7 @@ unsafe fn draw_menu(dc: HDC, state: &State) {
             let _ = DeleteObject(HGDIOBJ(brush.0));
         }
         if index == 1 {
-            text(dc, "›", label_rect, 16, fg, DT_RIGHT, state.dpi);
+            menu_icon(dc, label_rect, false, fg, state.dpi);
         }
     }
     let separator = CreateSolidBrush(palette.separator);
@@ -1041,7 +1121,9 @@ unsafe fn render_layer(
     size: (i32, i32),
     panes: &[(f64, f64, f64, f64)],
     radius: f64,
-    draw: impl FnOnce(HDC),
+    material: bool,
+    draw_background: impl FnOnce(HDC),
+    draw: impl Fn(HDC),
 ) -> bool {
     if size.0 <= 0 || size.1 <= 0 {
         return false;
@@ -1072,26 +1154,16 @@ unsafe fn render_layer(
     };
     let old = SelectObject(dc, HGDIOBJ(bitmap.0));
     std::ptr::write_bytes(bits, 0, (size.0 as usize) * (size.1 as usize) * 4);
-    draw(dc);
-    // Flush GDI's batched writes before reading the DIB directly.
-    let _ = GdiFlush();
-    let pixels =
-        std::slice::from_raw_parts_mut(bits as *mut u8, (size.0 as usize) * (size.1 as usize) * 4);
-    for y in 0..size.1 {
-        for x in 0..size.0 {
-            let alpha = panes
-                .iter()
-                .map(|pane| corner_alpha(x, y, *pane, radius))
-                .max()
-                .unwrap_or(0);
-            let offset = ((y * size.0 + x) * 4) as usize;
-            for channel in 0..3 {
-                pixels[offset + channel] =
-                    ((pixels[offset + channel] as u16 * alpha as u16 + 127) / 255) as u8;
-            }
-            pixels[offset + 3] = alpha;
-        }
-    }
+    paint_layer_contents(
+        dc,
+        bits.cast(),
+        size,
+        panes,
+        radius,
+        material,
+        draw_background,
+        draw,
+    );
     let blend = BLENDFUNCTION {
         BlendOp: AC_SRC_OVER as u8,
         BlendFlags: 0,
@@ -1123,13 +1195,317 @@ unsafe fn render_layer(
     }
     result.is_ok()
 }
+fn finish_layer_pixels(
+    pixels: &mut [u8],
+    size: (i32, i32),
+    panes: &[(f64, f64, f64, f64)],
+    radius: f64,
+) {
+    for y in 0..size.1 {
+        for x in 0..size.0 {
+            let alpha = panes
+                .iter()
+                .map(|pane| corner_alpha(x, y, *pane, radius))
+                .max()
+                .unwrap_or(0);
+            let offset = ((y * size.0 + x) * 4) as usize;
+            for channel in 0..3 {
+                pixels[offset + channel] =
+                    ((pixels[offset + channel] as u16 * alpha as u16 + 127) / 255) as u8;
+            }
+            pixels[offset + 3] = alpha;
+        }
+    }
+}
+unsafe fn paint_layer_contents(
+    dc: HDC,
+    bits: *mut u8,
+    size: (i32, i32),
+    panes: &[(f64, f64, f64, f64)],
+    radius: f64,
+    material: bool,
+    draw_background: impl FnOnce(HDC),
+    draw: impl Fn(HDC),
+) {
+    let len = (size.0 as usize) * (size.1 as usize) * 4;
+    draw_background(dc);
+    let _ = GdiFlush();
+    if material {
+        let background = std::slice::from_raw_parts(bits, len).to_vec();
+        // GDI does not preserve alpha. Drawing the same foreground on black
+        // and white recovers its coverage, including black text and hover.
+        // Reuse the existing DIB; only the two pixel snapshots are temporary.
+        std::ptr::write_bytes(bits, 0, len);
+        draw(dc);
+        let _ = GdiFlush();
+        let black = std::slice::from_raw_parts(bits, len).to_vec();
+        std::ptr::write_bytes(bits, 255, len);
+        draw(dc);
+        let _ = GdiFlush();
+        composite_material_pixels(
+            std::slice::from_raw_parts_mut(bits, len),
+            &background,
+            &black,
+        );
+    } else {
+        draw(dc);
+        let _ = GdiFlush();
+        finish_layer_pixels(
+            std::slice::from_raw_parts_mut(bits, len),
+            size,
+            panes,
+            radius,
+        );
+    }
+}
+fn composite_material_pixels(white: &mut [u8], background: &[u8], black: &[u8]) {
+    for ((out, bg), fg) in white
+        .chunks_exact_mut(4)
+        .zip(background.chunks_exact(4))
+        .zip(black.chunks_exact(4))
+    {
+        // The source is the only contour: foreground cannot fill its fully
+        // transparent corners, even if a GDI primitive extends across them.
+        if bg[3] == 0 {
+            out.fill(0);
+            continue;
+        }
+        let coverage = [0, 1, 2].map(|c| 255 - out[c].saturating_sub(fg[c]));
+        let alpha = *coverage.iter().max().unwrap() as u16;
+        let alpha = alpha + (bg[3] as u16 * (255 - alpha) + 127) / 255;
+        for c in 0..3 {
+            out[c] = (fg[c] as u16 + (bg[c] as u16 * (255 - coverage[c] as u16) + 127) / 255)
+                .min(alpha) as u8;
+        }
+        out[3] = alpha as u8;
+    }
+}
 #[cfg(test)]
 mod tests {
     #[test]
-    fn menu_palette_distinguishes_glass_system_light_and_dark() {
-        assert_eq!(MenuPalette::from_mode(0).top, (255, 255, 255));
-        assert_eq!(MenuPalette::from_mode(1).top, (246, 228, 215));
-        assert_eq!(MenuPalette::from_mode(2).top, (46, 50, 58));
+    fn menu_arrow_and_check_have_centered_antialiased_ink_at_each_dpi() {
+        unsafe {
+            for dpi in [96, 120, 144, 168, 192] {
+                let p = |v| domain::dip_to_px(v, dpi);
+                let size = p(40.0);
+                let dc = CreateCompatibleDC(None);
+                let bitmap = CreateBitmap(size, size, 1, 32, None);
+                let old = SelectObject(dc, HGDIOBJ(bitmap.0));
+                let row = RECT {
+                    left: p(4.0),
+                    top: p(6.0),
+                    right: p(36.0),
+                    bottom: p(34.0),
+                };
+                for checked in [false, true] {
+                    let _ = PatBlt(dc, 0, 0, size, size, BLACKNESS);
+                    menu_icon(dc, row, checked, COLORREF(0x00ffffff), dpi);
+                    let mut bounds = (size, size, 0, 0);
+                    let mut partial = false;
+                    for y in 0..size {
+                        for x in 0..size {
+                            let pixel = GetPixel(dc, x, y).0 & 255;
+                            partial |= pixel > 0 && pixel < 255;
+                            if pixel > 0 {
+                                bounds.0 = bounds.0.min(x);
+                                bounds.1 = bounds.1.min(y);
+                                bounds.2 = bounds.2.max(x + 1);
+                                bounds.3 = bounds.3.max(y + 1);
+                            }
+                        }
+                    }
+                    let expected_x = row.right as f64 - 8.0 * dpi as f64 / 96.0;
+                    let expected_y = (row.top + row.bottom) as f64 / 2.0;
+                    assert!(partial, "missing antialiasing at DPI {dpi}");
+                    assert!(bounds.2 > bounds.0 && bounds.3 > bounds.1);
+                    assert!(
+                        ((bounds.0 + bounds.2) as f64 / 2.0 - expected_x).abs() <= 0.5,
+                        "horizontal ink drift at DPI {dpi}, checked {checked}: {bounds:?}"
+                    );
+                    assert!(
+                        ((bounds.1 + bounds.3) as f64 / 2.0 - expected_y).abs() <= 0.5,
+                        "vertical ink drift at DPI {dpi}, checked {checked}: {bounds:?}"
+                    );
+                }
+                SelectObject(dc, old);
+                let _ = DeleteObject(HGDIOBJ(bitmap.0));
+                let _ = DeleteDC(dc);
+            }
+        }
+    }
+    #[test]
+    fn transparent_artwork_corner_does_not_become_an_opaque_backplate() {
+        let mut pixels = vec![255; 36];
+        composite_material_pixels(&mut pixels, &[0; 36], &[0; 36]);
+        assert_eq!(&pixels[16..20], &[0, 0, 0, 0]);
+    }
+    #[test]
+    fn translucent_material_does_not_fade_opaque_foreground_or_premultiply_twice() {
+        let background = [80, 120, 160, 200];
+        let mut untouched = [255, 255, 255, 0];
+        composite_material_pixels(&mut untouched, &background, &[0, 0, 0, 0]);
+        assert_eq!(untouched, background);
+        let mut opaque = [40, 30, 20, 0];
+        composite_material_pixels(&mut opaque, &background, &[40, 30, 20, 0]);
+        assert_eq!(opaque, [40, 30, 20, 255]);
+        let mut black_text = [0, 0, 0, 0];
+        composite_material_pixels(&mut black_text, &background, &[0, 0, 0, 0]);
+        assert_eq!(black_text, [0, 0, 0, 255]);
+        let mut antialiased = [147, 142, 137, 0];
+        composite_material_pixels(&mut antialiased, &background, &[20, 15, 10, 0]);
+        assert_eq!(antialiased, [60, 75, 90, 228]);
+    }
+    #[test]
+    fn material_alpha_and_gdi_foreground_remain_independent_at_each_dpi() {
+        unsafe {
+            for dpi in [96, 120, 144, 168, 192] {
+                for mode in [0, 1, 2, 3] {
+                    let (size, background) = raster_layer(dpi, mode, false);
+                    let (_, content) = raster_layer(dpi, mode, true);
+                    assert_eq!(&content[..4], &[0, 0, 0, 0]);
+                    assert!(content
+                        .chunks_exact(4)
+                        .all(|p| p[..3].iter().all(|&c| c <= p[3])));
+                    let p = |v| domain::dip_to_px(v, dpi);
+                    let offset = |x, y| ((y * size.0 + x) * 4) as usize;
+                    let hover = offset(p(30.0), p(30.0));
+                    assert_eq!(&content[hover..hover + 4], &[40, 30, 20, 255]);
+                    let mut opaque_text = 0;
+                    for y in p(50.0)..p(85.0) {
+                        for x in p(20.0)..p(160.0) {
+                            let i = offset(x, y);
+                            if content[i..i + 3] != background[i..i + 3] && content[i + 3] == 255 {
+                                opaque_text += 1;
+                            }
+                        }
+                    }
+                    assert!(
+                        opaque_text > 20,
+                        "GDI text faded/disappeared at DPI {dpi}, mode {mode}"
+                    );
+                    let untouched = offset(p(90.0), p(95.0));
+                    assert_eq!(
+                        &content[untouched..untouched + 4],
+                        &background[untouched..untouched + 4]
+                    );
+                }
+            }
+        }
+    }
+    unsafe fn raster_layer(dpi: u32, mode: usize, content: bool) -> ((i32, i32), Vec<u8>) {
+        let p = |v| domain::dip_to_px(v, dpi);
+        let size = (p(180.0), p(108.0));
+        let dc = CreateCompatibleDC(None);
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: size.0,
+                biHeight: -size.1,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut bits = std::ptr::null_mut();
+        let bitmap = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0).unwrap();
+        let old = SelectObject(dc, HGDIOBJ(bitmap.0));
+        let len = (size.0 * size.1 * 4) as usize;
+        std::ptr::write_bytes(bits, 0, len);
+        paint_layer_contents(
+            dc,
+            bits.cast(),
+            size,
+            &[(0.0, 0.0, size.0 as f64, size.1 as f64)],
+            p(15.0) as f64,
+            mode == 0,
+            |dc| {
+                background(
+                    dc,
+                    RECT {
+                        left: 0,
+                        top: 0,
+                        right: size.0,
+                        bottom: size.1,
+                    },
+                    dpi,
+                    mode,
+                )
+            },
+            |dc| {
+                if !content {
+                    return;
+                }
+                let brush = CreateSolidBrush(COLORREF(0x00281e14));
+                FillRect(
+                    dc,
+                    &RECT {
+                        left: p(20.0),
+                        top: p(20.0),
+                        right: p(60.0),
+                        bottom: p(40.0),
+                    },
+                    brush,
+                );
+                let _ = DeleteObject(HGDIOBJ(brush.0));
+                text(
+                    dc,
+                    "临期说明 Test",
+                    RECT {
+                        left: p(20.0),
+                        top: p(50.0),
+                        right: p(160.0),
+                        bottom: p(85.0),
+                    },
+                    13,
+                    MenuPalette::from_mode(mode).foreground,
+                    DT_LEFT,
+                    dpi,
+                );
+            },
+        );
+        let pixels = std::slice::from_raw_parts(bits.cast::<u8>(), len).to_vec();
+        SelectObject(dc, old);
+        let _ = DeleteObject(HGDIOBJ(bitmap.0));
+        let _ = DeleteDC(dc);
+        (size, pixels)
+    }
+    #[test]
+    fn switching_from_binglan_replaces_the_entire_material_with_plain_gradients() {
+        unsafe {
+            let dc = CreateCompatibleDC(None);
+            let bitmap = CreateBitmap(180, 108, 1, 32, None);
+            let old = SelectObject(dc, HGDIOBJ(bitmap.0));
+            let rect = RECT {
+                left: 0,
+                top: 0,
+                right: 180,
+                bottom: 108,
+            };
+            let mut centers = Vec::new();
+            for mode in [1, 2, 3] {
+                background(dc, rect, 96, 0);
+                background(dc, rect, 96, mode);
+                let _ = GdiFlush();
+                for y in [1, 22, 54, 86, 106] {
+                    let center = GetPixel(dc, 90, y);
+                    assert_eq!(GetPixel(dc, 1, y), center, "leftover glass at mode {mode}");
+                    assert_eq!(
+                        GetPixel(dc, 178, y),
+                        center,
+                        "leftover glass at mode {mode}"
+                    );
+                }
+                centers.push(GetPixel(dc, 90, 54));
+            }
+            assert_ne!(centers[0], centers[1]);
+            assert_ne!(centers[0], centers[2]);
+            assert_ne!(centers[1], centers[2]);
+            SelectObject(dc, old);
+            let _ = DeleteObject(HGDIOBJ(bitmap.0));
+            let _ = DeleteDC(dc);
+        }
     }
     #[test]
     fn compact_menu_and_third_settings_action_share_visible_hit_regions() {
@@ -1184,6 +1560,7 @@ mod tests {
                     size,
                     &[(0.0, 0.0, 225.0, 148.0)],
                     18.75,
+                    true,
                     |dc| {
                         background(
                             dc,
@@ -1193,9 +1570,11 @@ mod tests {
                                 right: 225,
                                 bottom: 148,
                             },
+                            120,
                             0,
                         );
-                    }
+                    },
+                    |_| {},
                 ));
                 assert_eq!(native::position(window.0 as isize), Some(point));
                 assert_eq!(native::client_size(window.0 as isize), Some(size));

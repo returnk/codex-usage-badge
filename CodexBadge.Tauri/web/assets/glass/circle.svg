@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000" viewBox="11 11 978 978">
+<defs>
+ <radialGradient id="body" cx=".4" cy=".32" r=".75"><stop stop-color="#fff" stop-opacity=".8"/><stop offset=".58" stop-color="#e8eff4" stop-opacity=".7"/><stop offset="1" stop-color="#cbd9e4" stop-opacity=".9"/></radialGradient>
+ <linearGradient id="rim" x2="0" y2="1"><stop stop-color="#9cabb8" stop-opacity=".65"/><stop offset=".25" stop-color="#fff" stop-opacity=".9"/><stop offset=".72" stop-color="#b1c2cf" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity=".95"/></linearGradient>
+ <linearGradient id="shine" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".88"/><stop offset="1" stop-color="#fff" stop-opacity=".08"/></linearGradient>
+</defs>
+<circle cx="500" cy="500" r="476" fill="url(#body)" stroke="url(#rim)" stroke-width="26"/>
+<circle cx="500" cy="500" r="446" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="10"/>
+<path d="M188 318 C242 120 636 90 788 310 C835 385 717 389 596 344 C460 294 361 335 256 369 C193 389 165 370 188 318Z" fill="url(#shine)"/>
+<path d="M238 817 C348 935 643 938 773 802" fill="none" stroke="#fff" stroke-opacity=".62" stroke-width="21" stroke-linecap="round"/>
+</svg>

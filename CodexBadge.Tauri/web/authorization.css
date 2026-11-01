@@ -16,6 +16,19 @@ body.view-authorization {padding:2px;font-size:12.5px;line-height:1.65;}
 .authorization-card footer>div {display:flex;gap:10px;margin-left:auto;}
 .authorization-card footer button {border:1px solid var(--card-border);border-radius:7px;padding:6px 14px;background:transparent;color:var(--card-fg);white-space:nowrap;}
 #authorization-accept {background:#386fc2;border-color:transparent;color:#fff;}
-.authorization-card button:focus-visible {outline:2px solid var(--link);outline-offset:2px;}
+.authorization-card button:focus {outline:none;}
+:root[data-keyboard-focus="true"] .authorization-card button:focus-visible {outline:1px solid var(--focus-ring);outline-offset:1px;}
 .authorization-card button:disabled {opacity:.55;cursor:default;}
 .authorization-card button:hover:not(:disabled) {filter:brightness(.95);}
+:root[data-theme="liquid"] .authorization-card footer button {
+  border-color:transparent;
+  border-radius:999px;
+  background:url("assets/glass/capsule.svg") center / 100% 100% no-repeat;
+  color:#345c73;
+}
+:root[data-theme="liquid"] #authorization-accept {
+  color:#07466b;
+  font-weight:600;
+  background:url("assets/glass/capsule.svg") center / 100% 100% no-repeat;
+}
+:root[data-theme="liquid"] .authorization-account {background:rgba(255,255,255,.22);box-shadow:inset 0 1px 1px rgba(255,255,255,.8);}

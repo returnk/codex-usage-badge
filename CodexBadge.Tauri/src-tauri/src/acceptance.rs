@@ -2,6 +2,11 @@
 //! account mutations or host tracking. The actual create_window/render/input path is reused.
 use super::*;
 
+#[tauri::command]
+fn preview_material_metrics(label: String, stats: Value) {
+    println!("preview_material label={label} {stats}");
+}
+
 #[test]
 #[ignore = "interactive desktop preview with isolated WebView profile"]
 fn desktop_preview() {
@@ -31,6 +36,14 @@ fn desktop_preview() {
             &json!({"rateLimits":{"primary":{"usedPercent":31,"windowDurationMins":10080,"resetsAt":epoch_now()+86400}},"rateLimitResetCredits":{"availableCount":1,"credits":[{"id":"simulation","status":"available","expiresAt":epoch_now()+86400*4}]}}),
             epoch_now(),
         ));
+        if std::env::var("BADGE_PREVIEW_DOUBLE_QUOTA").as_deref() == Ok("1") {
+            m.quota_mode = "five-hour".into();
+            m.plan_label = Some("PLUS".into());
+            m.snapshot = Some(domain::parse_quota(
+                &json!({"rateLimits":{"primary":{"usedPercent":6,"windowDurationMins":300,"resetsAt":epoch_now()+18000},"secondary":{"usedPercent":92,"windowDurationMins":10080,"resetsAt":epoch_now()+86400}},"rateLimitResetCredits":{"availableCount":2,"credits":[{"id":"simulation","status":"available","expiresAt":epoch_now()+86400*4},{"id":"simulation-2","status":"available","expiresAt":epoch_now()+86400*5}]}}),
+                epoch_now(),
+            ));
+        }
         if std::env::var("BADGE_PREVIEW_RESET").as_deref() == Ok("1") {
             m.account_key = Some(1);
             let before = m.snapshot.clone().unwrap();
@@ -62,12 +75,14 @@ fn desktop_preview() {
             // A normal owner window makes nonactivating tool windows visible to
             // desktop inspection tools and supplies a reproducible blur target.
             let background = r#"<!doctype html><meta charset="utf-8"><style>
-                html{height:100%;background:linear-gradient(120deg,#c5e9ff,#b8c9f3 45%,#eec5cd 75%,#f5d5ab)}
-                body{margin:0;height:100%;font:14px Segoe UI;color:#29445f;background:repeating-linear-gradient(90deg,transparent 0 18px,#ffffff60 18px 20px)}
-                </style><div style="position:absolute;bottom:24px;left:30px">重置烟花 · 原生窗口预览<br><small>模拟额度 · 原有主题 · 独立数据目录</small></div>"#;
+                html{height:100%;background:#eef5f6}
+                body{margin:0;height:100%;font:14px Segoe UI;color:#29445f}
+                </style><div style="position:absolute;bottom:24px;left:30px">冰澜 · 原生窗口预览<br><small>模拟额度 · 独立数据目录</small></div>"#;
             let background = if std::env::var("BADGE_PREVIEW_BACKGROUND").as_deref() == Ok("dark") {
-                background.replace("#c5e9ff,#b8c9f3 45%,#eec5cd 75%,#f5d5ab", "#05080e,#13233e 45%,#332039 75%,#090d14")
+                background.replace("#eef5f6", "#182330")
                     .replace("color:#29445f", "color:#e4edf9")
+            } else if std::env::var("BADGE_PREVIEW_BACKGROUND").as_deref() == Ok("checker") {
+                background.replace("background:#eef5f6", "background:repeating-conic-gradient(#8a9ba4 0% 25%,#edf3f7 0% 50%) 0 0/24px 24px")
             } else { background.to_string() };
             let backdrop = tauri::WebviewWindowBuilder::new(app, "preview-backdrop",
                 tauri::WebviewUrl::External("about:blank".parse().unwrap()))
@@ -83,22 +98,17 @@ fn desktop_preview() {
                 let window = app.get_webview_window(label).unwrap();
                 native::bind_owner(window.hwnd()?.0 as isize, preview_owner);
             }
+            let preview_checks = Arc::new(tray::Checks {
+                update_available: AtomicBool::new(true),
+                ..tray::Checks::default()
+            });
             let preview_menu = if std::env::var("BADGE_PREVIEW_MENU").as_deref() == Ok("1") {
                 Some(
                     popup::create(
                         windows::Win32::Foundation::HWND(
                             setup_shared.inner.lock().unwrap().windows[0] as _,
                         ),
-                        Arc::new(tray::Checks {
-                            palette: std::sync::atomic::AtomicUsize::new(
-                                std::env::var("BADGE_PREVIEW_PALETTE")
-                                    .ok()
-                                    .and_then(|v| v.parse().ok())
-                                    .unwrap_or(0),
-                            ),
-                            update_available: AtomicBool::new(true),
-                            ..tray::Checks::default()
-                        }),
+                        preview_checks.clone(),
                         Arc::new(|_| {}),
                         Arc::new(AtomicBool::new(false)),
                     )
@@ -121,9 +131,26 @@ fn desktop_preview() {
                 for tick in 0..duration * 5 {
                     let s = s.clone();
                     let a = handle.clone();
+                    let preview_checks = preview_checks.clone();
                     let _ = handle.run_on_main_thread(move || {
+                        if std::env::var("BADGE_PREVIEW_MATERIAL_METRICS").as_deref()==Ok("1") && tick%10==0 {
+                            for label in ["capsule","detail"] {
+                                if let Some(window)=a.get_webview_window(label) {
+                                    let script=format!("window.__TAURI__.core.invoke('preview_material_metrics',{{label:{},stats:{{theme:document.documentElement.dataset.theme,live:document.documentElement.dataset.liveMaterial,material:window.BadgeLiquid?.stats||window.LiquidMaterialStudy||null}}}})",serde_json::to_string(label).unwrap());
+                                    let _=window.eval(script);
+                                }
+                            }
+                        }
                         if let Some(menu) = preview_menu {
-                            popup::show(
+                            let palette = std::env::var("BADGE_PREVIEW_PALETTE")
+                                .ok()
+                                .and_then(|v| v.parse().ok())
+                                .unwrap_or_else(|| popup_palette(&s.inner.lock().unwrap().settings));
+                            preview_checks.palette.store(palette, Ordering::Relaxed);
+                            if std::env::var("BADGE_PREVIEW_HOVER_MENU").as_deref() == Ok("1")
+                                && tick != 25 && native::is_visible(menu) {
+                                popup::refresh(menu);
+                            } else { popup::show(
                                 menu,
                                 popup::Open {
                                     point: (970, 450),
@@ -131,7 +158,7 @@ fn desktop_preview() {
                                     settings: tick >= 25,
                                     tray_anchor: None,
                                 },
-                            );
+                            ); }
                         }
                         if std::env::var("BADGE_PREVIEW_UPDATE").as_deref()==Ok("1") && tick%25==0 {
                             let c=a.state::<update_window::Controller>();let u=c.0.lock().unwrap();
@@ -203,7 +230,7 @@ fn desktop_preview() {
                         if m.ready[2] && m.credit_open {
                             if let Some(rect) = domain::place_vertical_popup(
                                 detail,
-                                (p(205.0), p(38.0)),
+                                (p(205.0), p(domain::credit_popup_height(active_credits(&m).len()))),
                                 area,
                                 &[detail, (600, 390, p(72.0), p(34.0))],
                                 p(6.0),
@@ -229,6 +256,7 @@ fn desktop_preview() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            preview_material_metrics,
             authorization_window::get_authorization_state,
             authorization_window::authorization_ready,
             authorization_window::answer_authorization,
