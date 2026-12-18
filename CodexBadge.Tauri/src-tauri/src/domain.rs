@@ -569,6 +569,13 @@ pub fn place_detail_in_sidebar(
     navigation: Option<Rect>,
 ) -> Option<Rect> {
     if let (Some(sidebar), Some(nav)) = (sidebar, navigation) {
+        // The account footer spans the sidebar below its content.
+        if nav.0 == sidebar.0 && nav.2 == sidebar.2 && nav.1 > sidebar.1 {
+            let footer_anchor = (anchor.0, nav.1, anchor.2, nav.3);
+            if let Some(rect) = place_vertical_popup(footer_anchor, size, area, avoid, gap / 2) {
+                return Some(rect);
+            }
+        }
         let left = nav.0 + nav.2;
         let right = sidebar.0 + sidebar.2;
         if right - left >= size.0 + 2 * gap {
@@ -1019,6 +1026,25 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn detail_opens_above_the_account_footer_close_to_the_capsule() {
+        let capsule = (257, 1213, 36, 36);
+        let footer = (68, 1202, 300, 58);
+        let card = place_detail_in_sidebar(
+            capsule,
+            (338, 190),
+            (78, 150, 1490, 1250),
+            &[capsule, footer],
+            10,
+            Some((68, 140, 300, 1120)),
+            Some(footer),
+        )
+        .unwrap();
+        assert_eq!(card, (78, 1007, 338, 190));
+        assert!(card.0 <= capsule.0 && capsule.0 + capsule.2 <= card.0 + card.2);
+        assert!(!rects_intersect(card, footer));
+    }
+
     #[test]
     fn narrow_or_unknown_sidebar_retains_the_existing_safe_placement() {
         let nav = (0, 0, 52, 800);

@@ -911,15 +911,8 @@ impl AnchorProbe {
     pub fn avatar_diameter(&self) -> Option<f64> {
         let snapshot = self.last_avatar_anchor?;
         let rect = snapshot.avatar;
-        // Profile hit bounds are 36 units; the visible circle is 24 units.
-        // Keep the actual host zoom, then add our transparent two-DIP inset.
-        let circle = ((rect.get_right() - rect.get_left()).min(rect.get_bottom() - rect.get_top())
-            as f64
-            * 2.0
-            / 3.0)
-            .round() as i32;
         Some(crate::domain::px_to_dip(
-            circle + 2 * crate::domain::dip_to_px(2.0, snapshot.dpi),
+            profile_capsule_size(rect, snapshot.dpi),
             snapshot.dpi,
         ))
     }
@@ -1029,7 +1022,11 @@ impl AnchorProbe {
                         .then_some((rect, state))
                     })
             })();
-            let point = profile_anchor_with_update(avatar_rect, update.map(|u| u.0), dpi(owner));
+            let point = if is_wide_profile_button(avatar_rect, scale) {
+                footer_profile_anchor(avatar_rect, dpi(owner))
+            } else {
+                profile_anchor_with_update(avatar_rect, update.map(|u| u.0), dpi(owner))
+            };
             if self.last_avatar_anchor.map(|s| s.point) != Some(point) {
                 crate::diagnostics::record(format!(
                     "anchor_layout source=avatar target=({},{}) update_visible={} state={}",
@@ -1104,6 +1101,31 @@ fn update_control_state(name: &str, kind: ControlType) -> Option<&'static str> {
     .then_some("downloading")
 }
 
+fn profile_capsule_size(rect: uiautomation::types::Rect, dpi: u32) -> i32 {
+    let circle = if is_wide_profile_button(rect, f64::from(dpi) / 96.0) {
+        // The wide account button is an anchor only. Keep the classic circle size.
+        crate::domain::dip_to_px(24.0, dpi)
+    } else {
+        let edge = (rect.get_right() - rect.get_left()).min(rect.get_bottom() - rect.get_top());
+        (f64::from(edge) * 2.0 / 3.0).round() as i32
+    };
+    circle + 2 * crate::domain::dip_to_px(2.0, dpi)
+}
+
+fn is_wide_profile_button(rect: uiautomation::types::Rect, scale: f64) -> bool {
+    f64::from(rect.get_right() - rect.get_left()) > 100.0 * scale
+}
+
+fn footer_profile_anchor(rect: uiautomation::types::Rect, dpi: u32) -> (i32, i32) {
+    let size = profile_capsule_size(rect, dpi);
+    let center_y = rect.get_top() + (rect.get_bottom() - rect.get_top()) / 2;
+    // Existing placement treats the anchor as a point below the capsule.
+    (
+        rect.get_right() - (size - size / 2),
+        center_y + size - size / 2 + crate::domain::dip_to_px(10.0, dpi),
+    )
+}
+
 fn profile_anchor_point(rect: uiautomation::types::Rect, _dpi: u32) -> (i32, i32) {
     (
         rect.get_left() + (rect.get_right() - rect.get_left()) / 2,
@@ -1135,8 +1157,10 @@ fn is_avatar_column(
 ) -> bool {
     let width = column.get_right() - column.get_left();
     (column.get_left() - frame.left).abs() as f64 <= 8.0 * scale
-        && width as f64 >= 48.0 * scale
-        && width as f64 <= 100.0 * scale
+        && ((48.0 * scale..=100.0 * scale).contains(&f64::from(width))
+            || (is_wide_profile_button(avatar, scale)
+                && is_sidebar_container(frame, scale, column)
+                && f64::from(column.get_bottom() - column.get_top()) <= 72.0 * scale))
         && column.get_bottom() as f64 >= frame.bottom as f64 - 12.0 * scale
         && avatar.get_left() >= column.get_left()
         && avatar.get_right() <= column.get_right()
@@ -1187,9 +1211,10 @@ fn avatar_anchor(
                     column.get_or_insert_with(|| parent.clone());
                 }
                 if column.is_some()
-                    && parent
-                        .get_bounding_rectangle()
-                        .is_ok_and(|rect| is_sidebar_container(frame, scale, rect))
+                    && parent.get_bounding_rectangle().is_ok_and(|rect| {
+                        is_sidebar_container(frame, scale, rect)
+                            && !is_avatar_column(frame, scale, avatar_rect, rect)
+                    })
                 {
                     return Some((avatar, column.unwrap(), Some(parent)));
                 }
@@ -1396,6 +1421,35 @@ mod tests {
     }
 
     #[test]
+    fn wide_profile_footer_anchors_at_the_right_edge_of_the_account_button() {
+        use uiautomation::types::Rect;
+        let frame = RECT {
+            left: 68,
+            top: 140,
+            right: 1500,
+            bottom: 1260,
+        };
+        let profile = Rect::new(78, 1211, 293, 1252);
+        let footer = Rect::new(68, 1202, 368, 1260);
+        let sidebar = Rect::new(68, 140, 368, 1260);
+        assert!(is_avatar_column(frame, 1.25, profile, footer));
+        assert!(!is_avatar_column(frame, 1.25, profile, sidebar));
+        let rect = crate::domain::avatar_capsule_frame(
+            &crate::domain::Settings::default(),
+            Some(footer_profile_anchor(profile, 120)),
+            120,
+            crate::domain::px_to_dip(profile_capsule_size(profile, 120), 120),
+        )
+        .unwrap();
+        assert_eq!(rect, (257, 1213, 36, 36));
+        let classic_avatar = Rect::new(78, 1209, 123, 1254);
+        assert_eq!(
+            profile_capsule_size(profile, 120),
+            profile_capsule_size(classic_avatar, 120)
+        );
+    }
+
+    #[test]
     fn update_controls_cover_download_progress_installation_and_ready_states() {
         for (name, kind, expected) in [
             ("有可用更新", ControlType::Button, "ready"),
@@ -1524,6 +1578,33 @@ mod tests {
             "owner={owner} anchor={point:?} capsule={rect:?} dpi={}",
             dpi(owner)
         );
+        let scale = f64::from(dpi(owner)) / 96.0;
+        if is_wide_profile_button(probe.last_avatar_anchor.unwrap().avatar, scale) {
+            let footer = probe.navigation.unwrap();
+            let sidebar = probe
+                .sidebar
+                .expect("wide footer must belong to the sidebar");
+            let frame = frame_bounds(owner).unwrap();
+            let px = |value| crate::domain::dip_to_px(value, dpi(owner));
+            let detail = crate::domain::place_detail_in_sidebar(
+                rect,
+                (px(270.0), px(152.0)),
+                (
+                    frame.left + px(8.0),
+                    frame.top + px(8.0),
+                    frame.right - px(8.0),
+                    frame.bottom - px(8.0),
+                ),
+                &[rect, footer],
+                px(8.0),
+                Some(sidebar),
+                Some(footer),
+            )
+            .expect("detail should fit above the live account footer");
+            assert_eq!(detail.1 + detail.3, footer.1 - px(8.0) / 2);
+            assert!(detail.0 <= rect.0 && rect.0 + rect.2 <= detail.0 + detail.2);
+            println!("footer={footer:?} detail={detail:?}");
+        }
         let root = automation.element_from_handle(Handle::from(owner)).unwrap();
         let condition = automation
             .create_property_condition(
