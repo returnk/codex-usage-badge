@@ -8,7 +8,7 @@
 <p align="center">Windows 上的 Codex 额度胶囊 · Codex usage monitor for Windows</p>
 
 <p align="center">
-  <a href="https://github.com/returnk/codex-usage-badge/releases/tag/v0.3.6"><img src="https://img.shields.io/badge/v0.3.6-release-2879E7" alt="v0.3.6 正式发布"></a>
+  <a href="https://github.com/returnk/codex-usage-badge/releases/tag/v0.3.7"><img src="https://img.shields.io/badge/v0.3.7-release-2879E7" alt="v0.3.7 正式发布"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-1B2738" alt="Windows 10 / 11 x64">
   <img src="https://img.shields.io/badge/Tauri-2-24C8DB" alt="Tauri 2">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34C759" alt="MIT license"></a>
@@ -24,14 +24,14 @@
 
 ## 下载
 
-**v0.3.6** · Windows 10 / 11 x64 · 正式发布版本
+**v0.3.7** · Windows 10 / 11 x64 · 正式发布版本
 
 | 安装版 · 推荐 | 便携版 |
 | --- | --- |
-| [下载安装器](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.6/Codex.Badge_0.3.6_x64-setup.exe) | [下载 ZIP](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.6/CodexBadge-v0.3.6-windows-x64-portable.zip) |
+| [下载安装器](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.7/Codex.Badge_0.3.7_x64-setup.exe) | [下载 ZIP](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.7/CodexBadge-v0.3.7-windows-x64-portable.zip) |
 | 按提示安装后运行 | 解压后运行 `codex-badge-tauri.exe` |
 
-[更新说明](https://github.com/returnk/codex-usage-badge/releases/tag/v0.3.6) · [SHA-256 校验](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.6/SHA256SUMS.txt)
+[更新说明](https://github.com/returnk/codex-usage-badge/releases/tag/v0.3.7) · [SHA-256 校验](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.7/SHA256SUMS.txt)
 
 无需 .NET。需要 **WebView2 Runtime**、已登录的 Codex Windows 桌面客户端和可用的 Codex CLI；安装器可引导下载 WebView2。程序尚未签名，首次运行可能出现 Windows 安全提示，请确认来自本仓库。
 
@@ -99,7 +99,7 @@
 
 安装版支持主动检查和一键更新；便携版通过发布页下载 ZIP 手动替换。不会自动检查、下载或安装更新。更新签名不等于 Windows Authenticode 代码签名。
 
-自动检查和用户日常测试不等于多机、混合 DPI 或完整安装升级验收。[完整版本说明](CodexBadge.Tauri/docs/releases/v0.3.6.md)
+自动检查和用户日常测试不等于多机、混合 DPI 或完整安装升级验收。[完整版本说明](CodexBadge.Tauri/docs/releases/v0.3.7.md)
 
 </details>
 

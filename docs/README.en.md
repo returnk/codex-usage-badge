@@ -13,9 +13,9 @@ The app interface is currently in Chinese. Choose from **Binglan / Warm Fog / Sy
 
 ## Download
 
-**v0.3.6** · Windows 10 / 11 x64 · Release
+**v0.3.7** · Windows 10 / 11 x64 · Release
 
-[**Installer (recommended)**](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.6/Codex.Badge_0.3.6_x64-setup.exe) · [Portable ZIP](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.6/CodexBadge-v0.3.6-windows-x64-portable.zip) · [Release notes](https://github.com/returnk/codex-usage-badge/releases/tag/v0.3.6) · [SHA-256](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.6/SHA256SUMS.txt)
+[**Installer (recommended)**](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.7/Codex.Badge_0.3.7_x64-setup.exe) · [Portable ZIP](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.7/CodexBadge-v0.3.7-windows-x64-portable.zip) · [Release notes](https://github.com/returnk/codex-usage-badge/releases/tag/v0.3.7) · [SHA-256](https://github.com/returnk/codex-usage-badge/releases/download/v0.3.7/SHA256SUMS.txt)
 
 Requires WebView2 Runtime, the signed-in Codex Windows desktop app, and a working Codex CLI. The installer can download WebView2 if needed. No .NET runtime required. The app is unsigned; Windows may show a security warning. Download only from this repository.
 
@@ -81,7 +81,7 @@ Existing quota is not added to the reset quota, reset times may change, and succ
 
 Installed copies support user-initiated signed updates; portable copies use the ZIP. No automatic update checks, downloads, or installation. Updater signatures are separate from Windows Authenticode signing.
 
-Automated checks and user testing do not establish multi-PC, mixed-DPI, or full install/upgrade acceptance. See the [full release notes](../CodexBadge.Tauri/docs/releases/v0.3.6.md).
+Automated checks and user testing do not establish multi-PC, mixed-DPI, or full install/upgrade acceptance. See the [full release notes](../CodexBadge.Tauri/docs/releases/v0.3.7.md).
 
 </details>
 

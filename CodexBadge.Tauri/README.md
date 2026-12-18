@@ -1,6 +1,6 @@
 # 余量 · Codex Badge — Tauri development
 
-当前产品实现：**Tauri 2 + Rust + 系统 WebView2**。当前版本为 **v0.3.6**。下载与日常使用见[项目首页](../README.md)；本页面向开发者，记录构建、诊断与验证信息。
+当前产品实现：**Tauri 2 + Rust + 系统 WebView2**。当前版本为 **v0.3.7**。下载与日常使用见[项目首页](../README.md)；本页面向开发者，记录构建、诊断与验证信息。
 
 Tauri 2 + Rust + system WebView2 implementation for Windows 10/11 x64. This directory is independent of the WPF source in `src/CodexBadge`.
 
@@ -14,7 +14,7 @@ Tauri 2 + Rust + system WebView2 implementation for Windows 10/11 x64. This dire
 - Discovers the new ChatGPT navigation column through visible profile-menu controls and validates cached avatar/column geometry; the old Voice sidebar remains a compatibility path. Normal placement avoids the desktop update action in ready, downloading (including percentage) and installing states, even when its UIA role changes from button to progress bar. Without that action, it centers the 30x30 DIP frame above the avatar with a 10 DIP gap. Global placement uses a 72x34 DIP frame and independent saved position. Window changes remain nonactivating and work-area constrained.
 - Badge overlays are nonactivating tool windows; user-opened update and authorization windows can take focus. Overlays are normally owned by Codex; **置顶模式** detaches them for global topmost behavior while Codex is running. Minimize hides normal mode and retains global mode. Closing Codex hides the badge in both modes and destroys its WebViews after a two-second window-recreation grace period. Without automatic-reset permission, app-server stops and only tray and a lightweight Rust watcher remain; with permission the same quota worker remains available without creating badge WebViews; reopening Codex recreates the badge automatically. Badge WebViews are not created at login while Codex is absent. A tray menu is created on demand even while waiting.
 
-当前发布版本为 0.3.6，保留 0.3.5 的现有功能并新增冰澜主题。本次已验证包来自 `artifacts/release-v0.3.6-glass-polish-aa-20261101/packages/`；较早同名候选包和其他本地构建继续保留供追溯，不作为当前交付。发布流程见 [docs/release.md](docs/release.md)。
+当前发布版本为 0.3.7，适配新版 Codex 的账号区域及额度详情位置。发布流程见 [docs/release.md](docs/release.md)。
 
 ## 临期用卡（v0.3.5）
 
